@@ -1,0 +1,159 @@
+# Example manifest.yaml for zqstack — the single configuration source.
+#
+# Every field is optional: omitted fields fall back to the built-in
+# defaults quoted in the comments. Commented-out lines are valid
+# configuration too — uncomment to override — so this file doubles as
+# the complete configuration reference.
+apiVersion: zqstack.dev/v1alpha1
+kind: Manifest
+
+# ---- global ----
+# Data root: all persisted state lives here (service data, kind
+# kubeconfig, state.json). uninstall keeps it; --purge deletes it.
+# Default: ~/.zq-stack
+dataRoot: ~/.zq-stack
+# Shared docker network for the local services (created on demand);
+# kind nodes join it as well. Default: zqstack
+dockerNetwork: zqstack
+
+# ---- docker services ----
+# Declaring a section below (even as `redis: {}`) is what `zqstack
+# stack install` acts on: only declared services are installed in one go.
+# Sections left out stay available through `zqstack <resource> install`.
+#
+# Every container runs under minimal caps, enough for a stable local dev
+# instance rather than throughput. Raise them through `resources`:
+#   memory: Docker size such as 256m or 1g ("0" = unlimited)
+#   cpus:   CPU count such as 0.5 or 2 ("0" = unlimited)
+# Memory is also the memory+swap cap, so a service never swells past it.
+
+# gitea: local git service (one container).
+gitea:
+  image: gitea/gitea:28.4.0 # default: gitea/gitea:28.4.0
+  webPort: 3000             # host port (127.0.0.1) of the web UI. Default: 3000
+  sshPort: 2222             # host port (127.0.0.1) of git+ssh. Default: 2222
+  # containerName: zqstack-gitea # container name and DNS name on the
+  #                              # network. Default: zqstack-gitea
+  # dataDir: ~/.zq-stack/gitea   # persistence dir. Default: <dataRoot>/gitea
+  # resources:                   # Default: memory 256m, cpus 0.5
+  #   memory: 256m
+  #   cpus: "0.5"
+
+# registry: local docker registry — two containers, the registry
+# backend plus its Joxit web UI.
+registry:
+  image: registry:3.1.2                # default: registry:3.1.2
+  uiImage: joxit/docker-registry-ui:2.6.0 # default: joxit/docker-registry-ui:2.6.0
+  port: 5001 # host port of the registry API. Default: 5001
+             # (5000 conflicts with the macOS AirPlay Receiver)
+  uiPort: 8080 # host port of the web UI. Default: 8080
+  # containerName: zqstack-registry       # backend container / DNS name
+  #                                       # Default: zqstack-registry
+  # uiContainerName: zqstack-registry-ui  # Default: zqstack-registry-ui
+  # dataDir: ~/.zq-stack/registry         # Default: <dataRoot>/registry
+  # resources:                            # registry backend.
+  #   memory: 128m                        # Default: memory 128m, cpus 0.25
+  #   cpus: "0.25"
+  # uiResources:                          # web UI container.
+  #   memory: 32m                         # Default: memory 32m, cpus 0.1
+  #   cpus: "0.1"
+
+# redis: local cache (one container).
+redis:
+  image: redis:8.12.0-alpine # default: redis:8.12.0-alpine
+  port: 6379                 # host port (127.0.0.1). Default: 6379
+  # containerName: zqstack-redis # Default: zqstack-redis
+  # dataDir: ~/.zq-stack/redis   # Default: <dataRoot>/redis
+  # resources:                   # Default: memory 128m, cpus 0.25
+  #   memory: 128m
+  #   cpus: "0.25"
+
+# kafka: local event bus (one container, KRaft single node, no zookeeper).
+kafka:
+  image: apache/kafka:4.4.0 # default: apache/kafka:4.4.0
+  port: 9092                # host port (127.0.0.1), fronts the EXTERNAL
+                            # listener. Default: 9092
+  # containerName: zqstack-kafka # also the advertised DNS name for
+  #                              # peers on the network. Default: zqstack-kafka
+  # dataDir: ~/.zq-stack/kafka   # Default: <dataRoot>/kafka
+  # resources:                   # Default: memory 640m, cpus 1. The JVM heap
+  #   memory: 640m               # follows it (half of memory, min 128m); a
+  #   cpus: "1"                  # JVM needs headroom, keep memory >= 384m.
+
+# ---- kind cluster ----
+# Declaring kindCluster, or any k8s component below, makes `zqstack
+# stack install` create the local cluster first.
+# Each nodes entry is one node container: a single entry is a
+# single-container cluster, adding worker entries makes it
+# multi-container.
+kindCluster:
+  clusterName: zqstack # kube context becomes kind-<clusterName>
+  nodeImage: kindest/node:v1.37.0 # kindest/node image, pinned so the cluster does not
+                                  # depend on the installed kind CLI version.
+                                  # Default: kindest/node:v1.37.0
+  # Single-container topology (default).
+  nodes:
+    - role: control-plane # control-plane | worker
+      # image: kindest/node:v1.31.0 # per-node image override; empty =
+      #                             # kindCluster.nodeImage
+      # labels:               # node labels, e.g. for scheduling demos
+      #   topology.kubernetes.io/zone: z1
+      # extraPortMappings:    # publish node container ports on the host
+      #   - containerPort: 30080
+      #     hostPort: 80
+      #     listenAddress: 127.0.0.1 # host bind address (kind field name).
+      #                              # Default: 127.0.0.1 (loopback only)
+      #     protocol: TCP     # TCP | UDP | SCTP. Default: TCP
+      # NOTE: when a control-plane node leaves extraPortMappings unset,
+      # zqstack maps the ingress gateway automatically:
+      #   127.0.0.1:8088 -> 30080 (http) and 127.0.0.1:8443 -> 30443 (https).
+      # Write `extraPortMappings: []` to disable, or list your own ports
+      # to replace the defaults entirely (re-add the two above to keep
+      # the gateway reachable on custom ports).
+    # Multi-container topology: uncomment worker entries.
+    # - role: worker
+    # - role: worker
+
+# ---- in-cluster components (helm charts under assets/charts) ----
+# namespace: target namespace. Default: the component name. Each
+#   component gets its own namespace so that uninstall --purge of one
+#   never deletes another's release/PVCs.
+# values: helm chart values passed to the chart on install/update.
+# Every component ships with minimal CPU/memory requests and limits on
+# all of its workloads (heavy optional parts are switched off: argocd's dex
+# and notifications, prometheus' alertmanager and pushgateway). Keys you set under `values` win over
+# those defaults, so raise a workload with the chart's own resources
+# values, e.g. for grafana:
+#   values:
+#     resources:
+#       limits: {cpu: 500m, memory: 512Mi}
+# On the local kind cluster the UI components are auto-routed through
+# the traefik gateway at http(s)://<name>.localhost:<gateway port>
+# (8088 for http, 8443 for https by default); set values to override or
+# disable any of it.
+k8s:
+  traefik: # shared ingress gateway (NodePort 30080/30443 by default)
+    namespace: traefik
+    values: {}
+  radar: # k8s visualization & management UI — http://radar.localhost:8088
+    namespace: radar
+    values: {}
+  prometheus: # metrics collection & alerting — http://prometheus.localhost:8088
+    namespace: prometheus
+    values: {}
+  grafana: # metrics dashboards — http://grafana.localhost:8088
+    namespace: grafana
+    values: {}
+  argocd: # gitops continuous delivery — http://argocd.localhost:8088 (HTTP mode)
+    namespace: argocd
+    values: {}
+  kargo: # gitops promotion — https://kargo.localhost:8443; auto-installs
+         # cert-manager and the traefik gateway when missing
+    namespace: kargo
+    # Admin credentials (api.adminAccount.passwordHash / tokenSigningKey) are
+    # generated and persisted under <dataRoot>/kargo/ when left out. Set both
+    # here only to manage them yourself.
+    values: {}
+  keda: # event-driven autoscaling (no UI, no route)
+    namespace: keda
+    values: {}
