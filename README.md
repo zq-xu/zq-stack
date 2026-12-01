@@ -112,6 +112,23 @@ make install BINDIR=$HOME/.local/bin
 
 ## 快速开始
 
+### 初始化
+
+```bash
+zqstack init              # 创建数据根，并生成 ~/.zq-stack/manifest.yaml（已存在则不覆盖）
+```
+
+默认模板已声明全部服务，按需删减；也可在当前目录新建精简的 `manifest.yaml`。manifest 加载优先级：
+
+| 优先级 | 来源 |
+| --- | --- |
+| 1 | `-f` 显式路径（必须存在） |
+| 2 | `./manifest.yaml` |
+| 3 | `~/.zq-stack/manifest.yaml` |
+| 4 | 内置默认值 |
+
+单个服务（如 `zqstack redis install`）可直接依赖内置默认值运行；`stack install` 要求 manifest 至少声明一项服务。
+
 ### 一键部署
 
 在 manifest 中声明需要的服务，一条命令装齐：
@@ -182,6 +199,7 @@ zqstack stack install                    # 一键安装 manifest 中声明的全
 zqstack stack get [--show-password]      # 所有已安装服务的状态与访问入口
 zqstack stack update                     # 按 manifest 收敛全部已安装服务（默认保留数据）
 zqstack stack uninstall [--purge]        # 卸载全部已安装服务（默认保留数据）
+zqstack init                             # 创建数据根并生成默认 manifest.yaml（不覆盖已有文件）
 zqstack doctor | version
 ```
 
@@ -232,6 +250,7 @@ grafana: deployed
 
 | 命令 | 说明 |
 | --- | --- |
+| `zqstack init` | 创建数据根（默认 `~/.zq-stack`），写入内置示例 `manifest.yaml`；已有 manifest 不覆盖，无需加载 manifest，新机器可直接运行 |
 | `zqstack doctor` | 只读体检：docker 守护进程、kind 与 kubectl、数据根可写性、manifest 将发布的宿主机端口是否空闲。端口被其他进程占用时给出最近的空闲端口建议；被运行中的 zqstack 容器占用视为正常。docker、kind、数据根、端口冲突任一失败则退出码为 1，可用作脚本前置检查 |
 | `zqstack version` | 版本与 commit，同 `--version` |
 
@@ -377,7 +396,7 @@ spec:
 ```text
 ~/.zq-stack/
 ├── state/state.json         # 安装记录（原子写、加文件锁）
-├── manifest.yaml            # 可选：全局 manifest
+├── manifest.yaml            # 可选：全局 manifest（可由 zqstack init 生成）
 ├── kind/{kubeconfig,pv-data/}
 ├── gitea/  registry/  redis/  kafka/
 └── kargo/                   # kargo 生成的管理员凭据

@@ -140,6 +140,8 @@ cobra RunE ──► Bind ──► LoadManifest（路径解析 + flag 覆盖 + 
 
 `Service.Install` / `Service.Uninstall` 就是单个资源的 `install` / `uninstall` 实现，因此全量命令与逐个命令行为一致。`get` 的输出由 `cmdkit.PrintEndpoints` / `PrintField` 统一格式：`frontend`（浏览器）与 `backend`（程序，含 docker 网络内的 `<容器名>:<端口>` 或集群内 Service DNS）。
 
+`init` 绕过 `LoadManifest`，因此新机器上无 manifest 也能运行。它经 `service/stack.Init` 把内嵌的 `manifests.Default` 写入 `<dataRoot>/manifest.yaml`，已有文件一律不覆盖。
+
 `doctor` 是只读的环境体检：检查 docker 守护进程可达（真实 Ping，而不是仅构造客户端）、`kind` 与 `kubectl` 是否在 `PATH`、数据根是否可写、manifest 将发布的宿主机端口是否空闲；检查范围是 manifest 声明的服务与 `state.json` 中已安装的服务（未声明任何服务时检查全部默认环境），既未声明也未安装的服务其默认端口不在范围内；用单组件命令手动装的服务因此也会被检查。docker、kind、数据根、端口冲突任一失败则返回错误，kubectl 缺失只提示。
 
 端口检查的策略：

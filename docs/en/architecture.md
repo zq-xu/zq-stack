@@ -142,6 +142,8 @@ cobra RunE ──► Bind ──► LoadManifest (path resolution + flag overrid
 
 `Service.Install` / `Service.Uninstall` are the same implementations as the single-resource `install` / `uninstall`, so the whole-stack and per-service commands behave alike. `get` output shares one layout through `cmdkit.PrintEndpoints` / `PrintField`: `frontend` (browser) and `backend` (programs, including the in-network `<container>:<port>` or the in-cluster Service DNS).
 
+`init` bypasses `LoadManifest`, so it works on a fresh machine with no manifest. Through `service/stack.Init` it writes the embedded `manifests.Default` to `<dataRoot>/manifest.yaml` and never overwrites an existing file.
+
 `doctor` is a read-only environment check: it pings the docker daemon (building a client proves nothing), looks up `kind` and `kubectl` on `PATH`, verifies the data root is writable, and checks that the host ports the manifest would publish are free. The scope is the services the manifest declares plus those recorded as installed in `state.json` (the whole default environment when the manifest declares none); a service that is neither declared nor installed has its default ports out of scope, while one installed by hand with a single-resource command is still checked. A failure of docker, kind, the data root or a port check returns an error; a missing kubectl is only reported.
 
 Port check policy:
