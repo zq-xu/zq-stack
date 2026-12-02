@@ -197,6 +197,8 @@ zqstack stack install                    # install everything the manifest decla
 zqstack stack get [--show-password]      # status and endpoints of everything installed
 zqstack stack update                     # converge everything installed to the manifest (keep data)
 zqstack stack uninstall [--purge]        # remove everything installed (data kept by default)
+zqstack stack start                      # start installed containers and kind nodes (data and state untouched)
+zqstack stack stop                       # stop installed containers and kind nodes (nothing is removed)
 zqstack init                             # create the data root and a default manifest.yaml (never overwrites)
 zqstack doctor | version
 ```

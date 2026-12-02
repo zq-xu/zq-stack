@@ -31,6 +31,9 @@ type KindAPI interface {
 type Docker interface {
 	EnsureNetwork(ctx context.Context, name string) error
 	EnsureConnected(ctx context.Context, networkName, container string) error
+	ContainerStatus(ctx context.Context, name string) (string, error)
+	StopContainer(ctx context.Context, name string) error
+	StartContainer(ctx context.Context, name string, ports []docker.PortBinding) error
 	Exec(ctx context.Context, req docker.ExecRequest) (string, error)
 	Close() error
 }
@@ -95,12 +98,16 @@ func (s *Service) Installed(ctx context.Context, m *manifest.Manifest) (bool, er
 	return slices.Contains(names, m.KindCluster.ClusterName), nil
 }
 
-// Ready reports whether the cluster exists and has running nodes.
+// Ready reports whether the cluster exists and every node container is
+// running: kind still lists the nodes of a stopped cluster.
 func (s *Service) Ready(ctx context.Context, m *manifest.Manifest) (bool, error) {
 	ok, err := s.Installed(ctx, m)
 	if err != nil || !ok {
 		return false, err
 	}
 	nodes, err := s.deps.Kind(s.deps.Out).Nodes(ctx, m.KindCluster.ClusterName)
-	return len(nodes) > 0, err
+	if err != nil || len(nodes) == 0 {
+		return false, err
+	}
+	return s.nodesRunning(ctx, nodes)
 }

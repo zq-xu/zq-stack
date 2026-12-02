@@ -103,8 +103,17 @@ func assertLifecycle(t *testing.T, group *cobra.Command) {
 			t.Errorf("%s: missing runnable verb %q", group.CommandPath(), verb)
 		}
 	}
-	if len(group.Commands()) != 4 {
-		t.Errorf("%s: %d subcommands, want 4", group.CommandPath(), len(group.Commands()))
+	want := 4
+	if group.Name() == "stack" {
+		want = 6
+		for _, verb := range []string{"start", "stop"} {
+			if c := findCmd(group, verb); c == nil || !c.Runnable() {
+				t.Errorf("%s: missing runnable verb %q", group.CommandPath(), verb)
+			}
+		}
+	}
+	if len(group.Commands()) != want {
+		t.Errorf("%s: %d subcommands, want %d", group.CommandPath(), len(group.Commands()), want)
 	}
 	if un := findCmd(group, "uninstall"); un != nil && un.Flags().Lookup("purge") == nil {
 		t.Errorf("%s uninstall: missing --purge", group.CommandPath())

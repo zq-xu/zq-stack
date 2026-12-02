@@ -160,6 +160,7 @@ func TestStatusReportsClusterAndNodes(t *testing.T) {
 		t.Error("Ready = true without nodes")
 	}
 	f.kind.NodesFor = map[string][]string{m.KindCluster.ClusterName: {"zqstack-control-plane"}}
+	f.dock.Statuses = map[string]string{"zqstack-control-plane": "running"}
 	if ok, _ := svc.Ready(context.Background(), m); !ok {
 		t.Error("Ready = false with a node")
 	}

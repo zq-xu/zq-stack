@@ -2,6 +2,7 @@ package cmdkit
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/spf13/cobra"
 	"github.com/zq-xu/zq-stack/internal/manifest"
@@ -22,6 +23,13 @@ type Confirmable interface {
 	UpdateConfirmed(ctx context.Context, m *manifest.Manifest, yes bool) error
 }
 
+// StartStopper is implemented by lifecycles that can stop and start
+// their workloads while keeping installed state and data.
+type StartStopper interface {
+	Start(ctx context.Context, m *manifest.Manifest) error
+	Stop(ctx context.Context, m *manifest.Manifest) error
+}
+
 // LifecycleFactory builds the service of one command run; services are
 // bound to the run's options and output, never to package state.
 type LifecycleFactory func(Env) Lifecycle
@@ -38,6 +46,9 @@ type LifecycleSpec struct {
 	// ConfirmUpdate adds --yes to update and routes it through
 	// Confirmable.
 	ConfirmUpdate bool
+	// StartStop adds start and stop subcommands, routed through
+	// StartStopper.
+	StartStop bool
 }
 
 // NewLifecycleCommand builds a resource group with its install, update,
@@ -50,7 +61,33 @@ func NewLifecycleCommand(spec LifecycleSpec) *cobra.Command {
 		getCommand(spec),
 		uninstallCommand(spec),
 	)
+	if spec.StartStop {
+		group.AddCommand(powerCommand(spec, "start"), powerCommand(spec, "stop"))
+	}
 	return group
+}
+
+// powerCommand builds the start or stop verb; neither deletes anything.
+func powerCommand(spec LifecycleSpec, verb string) *cobra.Command {
+	short := "Start the installed " + spec.Use + " containers (data untouched)"
+	if verb == "stop" {
+		short = "Stop the installed " + spec.Use + " containers, keeping data and state"
+	}
+	return &cobra.Command{
+		Use:   verb,
+		Short: short,
+		Args:  cobra.NoArgs,
+		RunE: bind(spec, func(ctx context.Context, m *manifest.Manifest, svc Lifecycle, _ *cobra.Command) error {
+			ss, ok := svc.(StartStopper)
+			if !ok {
+				return fmt.Errorf("%s does not support %s", spec.Use, verb)
+			}
+			if verb == "stop" {
+				return ss.Stop(ctx, m)
+			}
+			return ss.Start(ctx, m)
+		}),
+	}
 }
 
 // verbRun is one verb body: it runs against the built service with the

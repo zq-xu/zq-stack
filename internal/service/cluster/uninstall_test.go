@@ -84,6 +84,7 @@ func TestGetReportsMissingAndRunning(t *testing.T) {
 	f.out.Reset()
 	f.kind.Clusters = []string{m.KindCluster.ClusterName}
 	f.kind.NodesFor = map[string][]string{m.KindCluster.ClusterName: {"zqstack-control-plane"}}
+	f.dock.Statuses = map[string]string{"zqstack-control-plane": "running"}
 	if err := svc.Get(context.Background(), m, false); err != nil {
 		t.Fatal(err)
 	}

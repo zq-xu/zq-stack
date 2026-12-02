@@ -109,6 +109,29 @@ func (c *Client) RemoveContainer(ctx context.Context, name string) error {
 	return nil
 }
 
+// StopContainer stops the container but keeps it (and its volumes and
+// bind-mounted data) in place. Stopping a container that does not exist
+// is not an error.
+func (c *Client) StopContainer(ctx context.Context, name string) error {
+	err := c.cli.ContainerStop(ctx, name, container.StopOptions{})
+	if err != nil && !client.IsErrNotFound(err) {
+		return fmt.Errorf("stop container %s: %w", name, err)
+	}
+	return nil
+}
+
+// StartContainer starts an existing container and, when ports are given,
+// waits until they pass their readiness probes.
+func (c *Client) StartContainer(ctx context.Context, name string, ports []PortBinding) error {
+	if err := c.cli.ContainerStart(ctx, name, container.StartOptions{}); err != nil {
+		return fmt.Errorf("start container %s: %w", name, err)
+	}
+	if len(ports) == 0 {
+		return nil
+	}
+	return waitReady(ctx, readyWait{name: name, ports: ports, timeout: readyTimeout, status: c.ContainerStatus, probe: probePort})
+}
+
 // ContainerStatus returns the runtime status of the container
 // ("running", "exited", ...), or "not-found" when it does not exist.
 func (c *Client) ContainerStatus(ctx context.Context, name string) (string, error) {

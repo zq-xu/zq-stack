@@ -199,6 +199,8 @@ zqstack stack install                    # 一键安装 manifest 中声明的全
 zqstack stack get [--show-password]      # 所有已安装服务的状态与访问入口
 zqstack stack update                     # 按 manifest 收敛全部已安装服务（默认保留数据）
 zqstack stack uninstall [--purge]        # 卸载全部已安装服务（默认保留数据）
+zqstack stack start                      # 启动已安装的容器与 kind 节点（数据与状态原样保留）
+zqstack stack stop                       # 停止已安装的容器与 kind 节点（不删除任何内容）
 zqstack init                             # 创建数据根并生成默认 manifest.yaml（不覆盖已有文件）
 zqstack doctor | version
 ```

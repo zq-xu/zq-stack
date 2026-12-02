@@ -58,7 +58,11 @@ func (s *Service) Get(ctx context.Context, m *manifest.Manifest, _ bool) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(s.deps.Out, "kind cluster %s: running\n", name)
+	running, err := s.nodesRunning(ctx, nodes)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(s.deps.Out, "kind cluster %s: %s\n", name, runState(running))
 	output.PrintEndpoints(s.deps.Out,
 		output.Backend("kubectl", "export KUBECONFIG="+kubeconfigPath(m)),
 		output.Backend("context", contextName(m)),

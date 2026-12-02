@@ -22,9 +22,12 @@ type FakeDocker struct {
 	// report "not-found".
 	Statuses map[string]string
 	// Ports maps container name to the host ports it publishes.
-	Ports    map[string][]int
-	Specs    []docker.ContainerSpec
-	Removed  []string
+	Ports   map[string][]int
+	Specs   []docker.ContainerSpec
+	Removed []string
+	// Started and Stopped record StartContainer/StopContainer calls.
+	Started  []string
+	Stopped  []string
 	Networks []string
 	// NetworkBusy makes RemoveNetworkIfUnused keep the network, as when
 	// containers are still attached; NetworksRemoved records removals.
@@ -97,6 +100,25 @@ func (f *FakeDocker) RunContainer(_ context.Context, spec docker.ContainerSpec) 
 func (f *FakeDocker) RemoveContainer(_ context.Context, name string) error {
 	f.Removed = append(f.Removed, name)
 	return nil
+}
+
+func (f *FakeDocker) StopContainer(_ context.Context, name string) error {
+	f.Stopped = append(f.Stopped, name)
+	f.setStatus(name, "exited")
+	return nil
+}
+
+func (f *FakeDocker) StartContainer(_ context.Context, name string, _ []docker.PortBinding) error {
+	f.Started = append(f.Started, name)
+	f.setStatus(name, "running")
+	return nil
+}
+
+func (f *FakeDocker) setStatus(name, status string) {
+	if f.Statuses == nil {
+		f.Statuses = map[string]string{}
+	}
+	f.Statuses[name] = status
 }
 
 func (f *FakeDocker) ContainerStatus(_ context.Context, name string) (string, error) {

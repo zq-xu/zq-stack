@@ -20,6 +20,8 @@ type Docker interface {
 	EnsureImage(ctx context.Context, ref string) error
 	RunContainer(ctx context.Context, spec docker.ContainerSpec) (string, error)
 	RemoveContainer(ctx context.Context, name string) error
+	StopContainer(ctx context.Context, name string) error
+	StartContainer(ctx context.Context, name string, ports []docker.PortBinding) error
 	ContainerStatus(ctx context.Context, name string) (string, error)
 	Close() error
 }

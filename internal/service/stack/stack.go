@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/zq-xu/zq-stack/internal/manifest"
+	"github.com/zq-xu/zq-stack/internal/runtime/state"
 	"github.com/zq-xu/zq-stack/internal/runtime/target"
 )
 
@@ -53,6 +54,7 @@ type KindAPI interface {
 // StateStore is the part of the install-record store the tidy-up needs.
 type StateStore interface {
 	Cleanup() error
+	List() ([]state.Record, error)
 }
 
 // Deps are the injected units, drivers and output of the stack Service.
