@@ -207,7 +207,7 @@ zqstack doctor | version
 
 | 动词 | 行为 | 边界 |
 | --- | --- | --- |
-| `install` | 从零部署并写入安装记录 | 资源已存在时报错并提示改用 `update` |
+| `install` | 部署并写入安装记录 | 幂等：已就绪则跳过或原地收敛；非运行的残留、卡住的 release 自动修复；修改 manifest 配置需走 `update` |
 | `get` | 输出实时状态、访问入口、初始凭据 | 只读 |
 | `update` | 按 manifest 收敛，保留数据 | docker 服务先拉取新镜像再重建；kind 见下文 |
 | `uninstall` | 移除运行物与安装记录 | 默认保留数据；`--purge` 删除数据 |
@@ -421,7 +421,6 @@ spec:
 | `doctor` 报 `docker: FAIL` | 守护进程未启动，或 socket 未被发现 | 启动 Docker 运行时；非常规位置时设置 `DOCKER_HOST` |
 | 报错 `both bind ...` | manifest 中两个端口配置冲突 | 修改其中一个端口 |
 | 端口绑定失败 | 其他进程占用，例如 macOS AirPlay 占用 5000 | 运行 `zqstack doctor`，按建议修改 manifest 中对应端口（registry 默认 5001 已避开 5000） |
-| `already installed ... use update` | 资源已存在 | 使用 `update`，或先 `uninstall` |
 | `kind update` 提示 immutable fields changed | 修改了集群名、节点镜像、角色或端口映射 | 确认可重建后加 `--yes` |
 | helm 安装在 5 分钟后超时 | 镜像拉取慢、资源不足 | 检查网络与 Docker 内存，重新执行 `update`（卡住的依赖会被修复） |
 | `*.localhost` 无法访问 | 网关未安装，或 8088/8443 映射被关闭 | `zqstack k8s traefik get` 查看网关入口；检查 `extraPortMappings` |
@@ -432,7 +431,7 @@ spec:
 
 - 仅支持 macOS 与 Linux；kind 集群与 docker 服务共用同一个 Docker 守护进程。
 - 每个组件固定一个 chart 版本，升级 chart 需要更新仓库内的 tgz 并重新构建。
-- 一键命令有 `install`、`get`、`uninstall`；全量 `update` 需逐个服务操作。
+- `zqstack stack update` 支持全量收敛，但不提供 `--yes`：`kindCluster` 不可变拓扑字段变更时，需单独执行 `zqstack kind update --yes` 确认重建。
 - 全量 `uninstall` 卸载的是“已安装的全部服务”，不限于 manifest 中声明的；它没有确认提示，`--purge` 会一并删除数据。
 - kafka 使用固定 `CLUSTER_ID`，仅适用于本地单节点。
 

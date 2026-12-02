@@ -38,56 +38,49 @@
 | 可复现 | docker 镜像与 chart 全部钉死版本号，构建产物不含浮动 tag |
 | 仅本机暴露 | 所有宿主机端口绑定回环地址，不进入局域网 |
 | 断电可续 | 容器 `restartPolicy=unless-stopped`；`uninstall` 默认保留数据 |
-| 核心流程可单测 | 命令层依赖注入（`cmdkit.Runtime`），不依赖真实守护进程即可测通主流程 |
+| 核心流程可单测 | 各 service 经 `Deps` 注入窄接口，不依赖真实守护进程即可测通主流程 |
 | 状态可追溯 | 所有安装记录落入 `state.json`，`zqstack stack get` 以实时状态为准 |
 
 ## 2. 总体架构
 
-自上而下分三层，依赖方向严格单向：命令层 → 引擎层 → 驱动层。
+自上而下分四层，依赖方向严格单向（由 `internal/standards_test.go` 的 AST 检查守护）：入口与装配 → 命令声明 → 领域服务 → 驱动底座。
 
 ```text
 ┌────────────────────────────────────────────────────────────────┐
-│  命令层  cmd/zqstack                                            │
-│                                                                │
-│  cli/          命令树（gitea registry redis kafka kind k8s      │
-│                doctor version），一文件一动词                    │
-│                                                                │
-│  cmdkit/      全局 flag · manifest 加载 · verb 绑定            │
-│                Runtime 依赖注入（DockerAPI / KindAPI /          │
-│                HelmAPI / KubeAPI / StateAPI）                   │
-│    service/container/  docker 服务共享执行器（install/update/uninstall） │
-│    service/component/    helm 组件共享执行器 + 网关/Ingress 底座           │
-│    runtime/kind/   kind 节点与 registry 的接线                      │
-│    stack/      全量 install / get 的编排                       │
+│  入口与装配  cmd/zqstack/main.go · cmd/zqstack/app/             │
+│  app 是唯一装配根：实例化驱动与 service，注入跨服务回调，        │
+│  向 stack 注入有序 Unit                                         │
 └──────────────────────────────┬─────────────────────────────────┘
                                ▼
 ┌────────────────────────────────────────────────────────────────┐
-│  引擎层  internal/                                              │
-│                                                                │
-│  manifest/       manifest.yaml 的 schema / 默认值 / 校验        │
-│  runtime/docker/ 容器 · 网络 · exec · 就绪探测（Engine API）    │
-│  runtime/kind/   集群 CRUD（kind CLI）· 拓扑指纹                │
-│  runtime/helm/   release CRUD（Helm SDK）· 等待就绪             │
-│  runtime/kube/   小规模 K8s API 读写（节点就绪、ConfigMap 等）  │
-│  state/          安装记录 state.json（原子写 + 文件锁）          │
-│  persist/        数据目录布局与受保护的删除                      │
-│  runtime/probe/        宿主机 TCP 端口占用探测与空闲端口查找           │
+│  命令声明  cmd/zqstack/cmd/（扁平 10 个文件，与顶层子命令 1:1） │
+│  init stack gitea registry redis kafka kind k8s doctor version  │
+│  只做命令装配，无业务逻辑                                       │
 └──────────────────────────────┬─────────────────────────────────┘
                                ▼
 ┌────────────────────────────────────────────────────────────────┐
-│  驱动层                                                         │
-│  assets/charts/  钉版 chart tgz（go:embed 内嵌）                │
-│  Docker Engine · kind CLI · 目标 Kubernetes 集群（默认本地 kind）│
+│  命令底座与领域服务  internal/                                  │
+│  cmdkit/   全局 flag · manifest 加载 · NewLifecycleCommand      │
+│  service/  container · gitea · registry · redis · kafka ·       │
+│            cluster · component · doctor · stack                 │
+│            container 是 docker 服务共享底座，其余同级包互不引用  │
+└──────────────────────────────┬─────────────────────────────────┘
+                               ▼
+┌────────────────────────────────────────────────────────────────┐
+│  驱动底座  internal/runtime/                                    │
+│  docker · helm · kind · kube · persist · probe · state · target │
+│  静态与格式：internal/{manifest,catalog,output}、assets、manifests│
 └────────────────────────────────────────────────────────────────┘
 ```
 
 | 层 | 职责 | 不做什么 |
 | --- | --- | --- |
-| 命令层 | 解析 flag、装配 cobra 命令、编排一个动词的完整流程 | 不直接调用 Docker、kind、helm SDK |
-| 引擎层 | 封装各驱动的差异，提供面向动词的窄接口 | 不感知 cobra 与命令树 |
-| 驱动层 | 真实守护进程与内嵌 chart | — |
+| 入口与装配 | 构造驱动与 service，把 service 绑定到命令工厂 | 不含业务逻辑 |
+| 命令声明 | 声明 cobra 命令树，与顶层子命令 1:1 | 不含辅助函数与业务逻辑 |
+| 领域服务 | 每个资源的 `Install` / `Update` / `Get` / `Uninstall` 编排 | 不引入 cobra 与 cmdkit |
+| 驱动底座 | 封装 Docker、kind、Helm、Kubernetes、state 的差异 | 不感知命令树；仅 `runtime/kind` 可引用 `runtime/docker` |
 
-命令层只依赖 `cmdkit` 暴露的接口；引擎层的真实实现在测试中整体换成 fake，生产路径由 `cmdkit.DefaultRuntime()` 接回真实驱动（见 [4.2](#42-依赖注入)）。`internal/testkit` 仅供 `_test.go` 引用，测试支撑不进业务包。
+service 只依赖自己定义的窄接口（`Docker`、`StateStore`、`Helm` 等），由 `app.Drivers` 绑定真实驱动；测试把整套驱动换成 `internal/testkit` 的 fake（见 [4.2](#42-依赖注入)）。`internal/testkit` 仅供 `_test.go` 引用，测试支撑不进业务包。
 
 ## 3. 命令模型
 
@@ -106,7 +99,7 @@ zqstack k8s <component> <verb> [--flags]
 
 | 动词 | 语义 | 备注 |
 | --- | --- | --- |
-| `install` | 从零部署并登记 state | 已存在则报错并提示用 `update` |
+| `install` | 部署并登记 state | 幂等：已就绪则跳过或原地收敛，非运行的残留与卡住的 release 自动修复；改 manifest 配置需走 `update` |
 | `get` | 读取实时状态与访问入口 | 只读；密码默认掩码，`--show-password` 明文输出 |
 | `update` | 按 manifest 收敛，保留数据 | docker 服务先拉取镜像再重建；kind 分级收敛，见下 |
 | `uninstall` | 移除运行物 | 默认保留数据；`--purge` 才删数据 |
@@ -120,16 +113,18 @@ kind 的 `update` 按变更类型分级：
 
 `uninstall --purge` 的边界见 [6.3](#63-命名空间与-purge-安全)。
 
-动词实现统一经 `cmdkit.Bind` 装配：
+四个动词统一经 `cmdkit.NewLifecycleCommand` 绑定到 service 的 `Lifecycle` 方法：
 
 ```text
-cobra RunE ──► Bind ──► LoadManifest（路径解析 + flag 覆盖 + 默认值 + 校验）
-                    └──► verb(ctx, manifest, Runtime)
+cobra RunE ──► Prepare ──► LoadManifest（路径解析 + flag 覆盖 + 默认值 + 校验）
+                      └──► service.Install/Update/Get/Uninstall(ctx, manifest, ...)
 ```
+
+`NewLifecycleCommand` 按需挂 `--show-password`、`--purge`、`--yes`；service 由 `app` 的工厂按次构造，绑定本次运行的 flag 与输出。
 
 ### 全量命令
 
-`zqstack stack install`、`zqstack stack get`、`zqstack stack update` 与 `zqstack stack uninstall` 不属于任何单个资源，由 `service/stack` 编排。每个资源包导出一个 `cmdkit.Service`（`Name`、`InCluster`、`Installed`、`Ready`、`Install`、`Update`、`Uninstall`、`Get`），`catalog` 包按依赖顺序列出全部服务：registry、gitea、redis、kafka、kind、traefik、prometheus、grafana、radar、argocd、kargo、keda。`Installed` 表示以任意状态存在（failed 的 helm release、已停止的容器、容器被手动删除后残留的 state 记录），供 `get` 与 `uninstall` 使用；`Ready` 表示健康（release 为 `deployed`、容器为 `running`），供 `install` 判断是否跳过。指定外部集群（`--kubeconfig` / `--context`）时，四个命令只作用于集群内组件：本地 kind、docker 服务、docker 网络与数据根均不会被触碰。
+`zqstack stack install`、`zqstack stack get`、`zqstack stack update` 与 `zqstack stack uninstall` 不属于任何单个资源，由 `service/stack` 编排。每个资源实现 `stack.Unit`（`Name`、`InCluster`、`Installed`、`Ready`、`Install`、`Update`、`Uninstall`、`Get`），`app` 按依赖顺序组装有序清单：registry、gitea、redis、kafka、kind，随后是 `catalog.All()` 的 helm 组件（traefik 在前）：traefik、prometheus、grafana、radar、argocd、kargo、keda。`Installed` 表示以任意状态存在（failed 的 helm release、已停止的容器、容器被手动删除后残留的 state 记录），供 `get` 与 `uninstall` 使用；`Ready` 表示健康（release 为 `deployed`、容器为 `running`），供 `install` 判断是否跳过。指定外部集群（`--kubeconfig` / `--context`）时，四个命令只作用于集群内组件：本地 kind、docker 服务、docker 网络与数据根均不会被触碰。
 
 | 命令 | 行为 |
 | --- | --- |
@@ -138,9 +133,9 @@ cobra RunE ──► Bind ──► LoadManifest（路径解析 + flag 覆盖 + 
 | `update` | 按服务清单顺序逐个调用 `Update`，将已安装服务收敛到最新 manifest；默认保留数据，单个失败不中断并在末尾汇总错误 |
 | `uninstall [--purge]` | 按服务清单的**逆序**逐个卸载已安装的服务（集群内组件 → kind → docker 服务），保证依赖方先于被依赖方；不限于 manifest 声明的服务，与 `get` 的视图一致。单个失败不中断，汇总为一个错误；`--purge` 透传给每个服务，无确认提示。目标是将被删除的本地 kind 集群时，集群内组件不再逐个 helm 卸载（删集群即带走），`--purge` 在集群确实删除成功后清理它们的组件数据目录（如 kargo 的登录凭据；`--dry-run` 不清理）。全部成功卸载后收尾：共享的 `zqstack` docker 网络若无容器接入则删除（仅限带 `managed-by=zqstack` 标签的）；`--purge` 另外在已无安装记录时删除 `state/state.json`，数据根随之为空则一并删除（有其他文件如 `manifest.yaml` 则保留）；失败或 `--dry-run` 不收尾 |
 
-`Service.Install` / `Service.Uninstall` 就是单个资源的 `install` / `uninstall` 实现，因此全量命令与逐个命令行为一致。`get` 的输出由 `cmdkit.PrintEndpoints` / `PrintField` 统一格式：`frontend`（浏览器）与 `backend`（程序，含 docker 网络内的 `<容器名>:<端口>` 或集群内 Service DNS）。
+`Unit.Install` / `Unit.Uninstall` 就是单个资源的 `install` / `uninstall` 实现，因此全量命令与逐个命令行为一致。`get` 的输出由 `output.PrintEndpoints` / `PrintField` 统一格式：`frontend`（浏览器）与 `backend`（程序，含 docker 网络内的 `<容器名>:<端口>` 或集群内 Service DNS）。
 
-`init` 绕过 `LoadManifest`，因此新机器上无 manifest 也能运行。它经 `service/stack.Init` 把内嵌的 `manifests.Default` 写入 `<dataRoot>/manifest.yaml`，已有文件一律不覆盖。
+`init` 绕过 `LoadManifest`，因此新机器上无 manifest 也能运行。它经 `service/stack` 的 `Init` 把内嵌的 `manifests.Default` 写入 `<dataRoot>/manifest.yaml`，已有文件一律不覆盖。
 
 `doctor` 是只读的环境体检：检查 docker 守护进程可达（真实 Ping，而不是仅构造客户端）、`kind` 与 `kubectl` 是否在 `PATH`、数据根是否可写、manifest 将发布的宿主机端口是否空闲；检查范围是 manifest 声明的服务与 `state.json` 中已安装的服务（未声明任何服务时检查全部默认环境），既未声明也未安装的服务其默认端口不在范围内；用单组件命令手动装的服务因此也会被检查。docker、kind、数据根、端口冲突任一失败则返回错误，kubectl 缺失只提示。
 
@@ -181,34 +176,30 @@ Validate()                 apiVersion/kind、端口范围、地址:端口/协议
 
 ### 4.2 依赖注入
 
-`cmdkit.Runtime` 是命令实现拿到的唯一工具箱：
+每个 service 在自己的包内定义最小窄接口，并通过 `Deps` 显式注入，不传聚合全量驱动的上帝对象：
 
 ```go
-type Runtime struct {
-    Opts      Options                              // 全局 flag 的快照
-    Out       io.Writer                            // 所有用户可见输出
-    LookPath  func(file string) (string, error)    // 外部二进制查找
-    PortInUse func(addr string, port int) bool     // 宿主机端口占用探测
-    NewDocker func() (DockerAPI, error)
-    NewKind   func(out io.Writer) KindAPI
-    NewHelm   func(kubeconfig, context string, out io.Writer) HelmAPI
-    NewKube   func(kubeconfig, context string) KubeAPI
-    OpenState func(dataRoot string) (StateAPI, error)
+// internal/service/container
+type Deps struct {
+    Docker func() (Docker, error)                       // 打开 docker 客户端
+    State  func(dataRoot string) (StateStore, error)    // 打开安装记录
+    Out    io.Writer                                    // 所有用户可见输出
+    DryRun bool
 }
 ```
 
-接口定义在消费方 `cmdkit`，由引擎层的真实类型静态满足；`internal/testkit` 提供录制式 fake。
+真实驱动由 `app.Drivers` 统一持有（`Docker` / `Kind` / `Helm` / `Kube` / `State` / `LookPath` / `PortInUse`），`app` 的 assembly 按每次运行的 `cmdkit.Env`（全局 flag 快照与输出）构造 service，并把驱动适配到各 service 的窄接口；service 之间不共享实例。
 
-| 场景 | Runtime 来源 |
+| 场景 | 驱动来源 |
 | --- | --- |
-| 生产 | `Bind` 组装 `DefaultRuntime()`，接回真实 Docker / kind / Helm / state |
-| 测试 | `testkit.NewRuntime(...)` 注入 fake，直接调用 verb 函数 |
+| 生产 | `app.NewRootCommand()` 使用 `RealDrivers()`，绑定真实 Docker / kind / Helm / kube / state |
+| 测试 | `app.NewRootCommandWith(drv)` 注入 `internal/testkit` 的 fake 驱动 |
 
 收益：
 
 1. install / update / uninstall 的编排逻辑（含失败回滚、purge 分支、dry-run）不依赖守护进程即可测通；
-2. 无包级 flag 变量：`OptionsFrom(cmd)` 每次运行读取解析后的值，`Bind` 将其快照进 Runtime；所有用户可见输出走 `Runtime.Out`；
-3. `var _ DockerAPI = (*docker.Client)(nil)` 一类编译期断言保证接口与实现同步演进。
+2. 无包级 flag 变量：`cmdkit.OptionsFrom(cmd)` 每次运行读取解析后的值，随 `Env` 传入 service；所有用户可见输出走 `Deps.Out`；
+3. 跨服务联动由 `app` 以回调注入（如 registry 的 `cluster.WireRegistry`），同级 service 包互不引用。
 
 ### 4.3 状态管理
 
@@ -272,22 +263,24 @@ kind 的 `pv-data/` 同样默认保留，但集群重建后 provisioner 按新 P
 
 ### 4.5 docker 服务的部署流程
 
-gitea、registry、redis、kafka 的 install / update / uninstall 共用 `cmdkit/service/container` 中的执行器，服务包只提供 `service/container.Config`（容器规格、数据目录、`After` 钩子等）。
+gitea、registry、redis、kafka 的 install / update / uninstall 共用 `internal/service/container` 中的执行器，服务包只提供 `container.Spec`（容器规格、数据目录、`After` / `AfterUninstall` 钩子等）。
 
 install 的步骤：
 
 ```text
-dry-run? ─► 创建 docker 客户端 ─► 构造容器规格 ─► 检查同名容器是否已存在（存在则报错）
+dry-run? ─► 创建 docker 客户端 ─► 构造容器规格 ─► 检查同名容器
+   ─► 全部在运行：提示 already running 并返回（幂等）
    ─► 拉取镜像（本地已有则跳过）
+   ─► removeLeftovers（移除非运行的残留容器，按启动顺序的逆序）
    ─► provision:
         EnsureNetwork（zqstack）
         MkdirAll（数据目录）
         runContainers（按序启动；任一容器失败则回滚已启动的）
         等待端口就绪（见 5.4）
-        记录 state ─► 执行 cfg.After 钩子 ─► 打印摘要
+        记录 state ─► 执行 Spec.After 钩子 ─► 打印摘要
 ```
 
-`After` 失败时回滚：按相反顺序删除刚启动的容器并删除 state 记录，返回的错误注明已回滚。否则下次 `install` 会因“已安装”跳过，`get` 也会展示一个无法登录的服务。`After` 排在记录之后，是因为 registry 的 kind 接线要读取它的 state 记录。gitea 的管理员初始化以 `git` 用户执行（gitea 拒绝 root 运行 `gitea admin`）。`uninstall` 通过 `Config.Names` 取容器名，不构造规格，因此对从未安装的 gitea 不会生成凭据文件。
+`After` 失败时回滚：按相反顺序删除刚启动的容器并删除 state 记录，返回的错误注明已回滚。否则下次 `install` 会因“已在运行”直接返回，`get` 也会展示一个无法登录的服务。`After` 排在记录之后，是因为 registry 的 kind 接线要读取它的 state 记录。gitea 的管理员初始化以 `git` 用户执行（gitea 拒绝 root 运行 `gitea admin`）。`uninstall` 通过 `Spec.Names` 取容器名，不构造规格，因此对从未安装的 gitea 不会生成凭据文件。
 
 `update` 先拉取新镜像，再按相反顺序删除旧容器（含 state 中记录的旧名称），然后走同一个 `provision`：镜像拉取失败时旧容器保持运行；重建不会重复拉取镜像。
 
@@ -299,7 +292,7 @@ docker 客户端按 Docker 官方约定解析守护进程地址；`DOCKER_HOST` 
 
 **docker 服务的资源上限**：`gitea` / `redis` / `kafka` 的 `resources`、`registry` 的 `resources` 与 `uiResources` 在 `defaults.go` 中取最小默认值（见 `internal/manifest/resources.go`），加载时校验（可解析、不低于 docker 的 6m 下限），经 `ContainerSpec.MemoryBytes` / `NanoCPUs` 写入 `HostConfig.Resources`。内存上限同时设置 `MemorySwap`，容器不会越过上限使用 swap；`"0"` 表示不限制。kafka 的 JVM 堆随内存上限派生（一半，最少 128m），否则固定堆可能超过容器上限被 OOM 杀掉。
 
-**集群内组件的资源上限**：每个 `service/component.Config` 可带 `MinimalValues`（该 chart 各 workload 的 requests/limits，及关闭 argocd 的 dex 与 notifications、prometheus 的 alertmanager 与 pushgateway 等可选部件）。合并顺序固定为：用户 `values` > `PrepareValues`（网关路由等）> `MinimalValues`，统一由 `Config.FinalizeValues` 完成，同名键以用户为准。各组件的 `render_test.go` 离线渲染 chart，并断言每个容器（含 init 容器）都带 cpu 与 memory limits，chart 升级新增 workload 时测试会失败。
+**集群内组件的资源上限**：每个 `catalog.Spec` 可带 `MinimalValues`（该 chart 各 workload 的 requests/limits，及关闭 argocd 的 dex 与 notifications、prometheus 的 alertmanager 与 pushgateway 等可选部件）。合并顺序固定为：用户 `values` > 组件扩展（如 kargo 凭据）> `BaseValues` > `IngressValues`（网关路由，仅本地 kind）> `MinimalValues`，统一由 `component.MergeValues` 完成，同名键以前者为准。各组件的 `render_test.go` 离线渲染 chart，并断言每个容器（含 init 容器）都带 cpu 与 memory limits，chart 升级新增 workload 时测试会失败。
 
 ## 5. 网络拓扑
 
@@ -337,8 +330,8 @@ zqstack-control-plane / zqstack-worker                   │
 ```
 
 1. **kind 配置**：`containerdConfigPatches` 启用 `/etc/containerd/certs.d` 配置目录；
-2. **节点接线**：`runtime/kind.Wire` 把每个节点接入 `zqstack` 网络，并通过 `docker exec` 写入 `hosts.toml`。它在 `kind install` / `kind update`，以及 `registry install` / `update` / `uninstall`（经 `service/container.Config.After` 与 `AfterUninstall` 钩子）时执行，因此 registry 与 kind 的安装顺序不影响结果，registry 配置变更后各节点自动刷新；
-3. **工具发现（KEP-1755）**：`Wire` 在 `kube-public` 写入 `local-registry-hosting` ConfigMap（`host` / `hostFromClusterNetwork` / `hostFromContainerRuntime` / `help`），供 Tilt、Skaffold 等工具发现；registry 卸载后该 ConfigMap 被清理；
+2. **节点接线**：`cluster.Service.WireRegistry` 把每个节点接入 `zqstack` 网络，并通过 `docker exec` 写入 `hosts.toml`。它在 `kind install` / `kind update`，以及 `registry install` / `update` / `uninstall`（经 `container.Spec.After` 与 `AfterUninstall` 钩子，由 `app` 注入回调）时执行，因此 registry 与 kind 的安装顺序不影响结果，registry 配置变更后各节点自动刷新；
+3. **工具发现（KEP-1755）**：`WireRegistry` 在 `kube-public` 写入 `local-registry-hosting` ConfigMap（`host` / `hostFromClusterNetwork` / `hostFromContainerRuntime` / `help`），供 Tilt、Skaffold 等工具发现；registry 卸载后该 ConfigMap 被清理；
 4. **引用约定**：宿主机与集群内一律使用 `localhost:5001/<image>`，宿主机走端口映射，集群内走 containerd 镜像重定向。
 
 `kind install` 返回前会等待所有节点 Ready（上限 3 分钟）：kind 自带的 `--wait` 只覆盖 control-plane，worker 与 CNI 的就绪需要单独确认。
@@ -376,12 +369,12 @@ zqstack-control-plane / zqstack-worker                   │
 | --- | --- |
 | 端口链路 | traefik Service 固定 NodePort `30080` / `30443`；control-plane 未配置 `extraPortMappings` 时默认映射 `127.0.0.1:8088→30080`、`8443→30443`（写 `[]` 关闭，自定义列表整体替换默认值） |
 | IngressClass | `traefik`，设为默认 IngressClass |
-| 组件路由 | radar / grafana / prometheus / argocd / kargo 声明 `service/component.IngressGateway` 为前置依赖（本地 kind 上按需自动安装），`PrepareValues` 向各 chart 注入原生 ingress 值，路由为 `http(s)://<name>.localhost:<端口>` |
+| 组件路由 | radar / grafana / prometheus / argocd / kargo 依赖 `catalog.Gateway()`（本地 kind 上按需自动安装），`catalog.Spec.IngressValues` 向各 chart 注入原生 ingress 值，路由为 `http(s)://<name>.localhost:<端口>` |
 | TLS 处理 | traefik 终结 TLS：kargo 走 `https://kargo.localhost:8443`，上游 kargo-api 保持明文 HTTP（若保留上游 TLS，traefik 会校验自签后端证书并返回 500）；argocd 以 `server.insecure` 明文暴露 |
 | `get` 输出 | 本地 kind 上输出直连 URL 与初始凭据；外部集群输出 `port-forward` 命令 |
 | 业务应用接入 | 业务 Chart 或 YAML 带标准 Ingress（`ingressClassName: traefik`）即可，无需改动 zqstack |
 
-"本地 kind"由 `cmdkit.LocalKind` 判定：未指定 `--kubeconfig` / `--context`，或指定的值解析后仍指向 zqstack 自己的集群（如显式传入 `kind-zqstack`）。其他情况视为外部集群，不注入网关路由，也不安装网关依赖。
+"本地 kind"由 `target.IsLocalKind` 判定：未指定 `--kubeconfig` / `--context`，或指定的值解析后仍指向 zqstack 自己的集群（如显式传入 `kind-zqstack`）。其他情况视为外部集群，不注入网关路由，也不安装网关依赖。
 
 卸载 traefik 时，`uninstall` 会列出仍安装的其他 helm 组件并提示它们的路由将失效。
 
@@ -393,7 +386,7 @@ zqstack-control-plane / zqstack-worker                   │
 
 - **install / update 开启 `Wait=true`**，超时 5 分钟：命令成功返回即工作负载就绪，而不是资源已提交；
 - **update 对齐 `helm upgrade --install`**：release 缺失时回退 install；
-- **install 对已部署的 release 报错**，提示改用 `update`，与 docker 服务的语义一致；
+- **install 幂等**：release 缺失则安装；已存在（`deployed`，或被中断而处于 `pending-*` / `failed`）则经 manager 的 `Update` 路径收敛，不再报错，与 docker 服务的语义一致；
 - **安静的等待**：helm SDK 的 debug 日志（每次轮询每个未就绪资源一行）整体丢弃，install/upgrade/uninstall 的等待改为开头一行说明加每 10 秒一行的耗时提示；全量 `install` 以 `[i/n] ==> installing <name>` 标示进度。
 - **卡住的 release 自愈**：`pending-install` / `pending-upgrade` / `failed` 不算“已安装”，全量 `install` 不会跳过，`install` 与 `update` 都会先修复再继续。从未成功过的 release（首次安装中断或失败）被卸载后重装；升级中断而此前成功过的，先回滚到最近一次成功的 revision（保留 chart 管理的卷）再升级；
 - **uninstall 等待集群级资源删除干净**（5 分钟超时），不使用 helm 的 `Wait=true`：扫描 release manifest 中不带 `helm.sh/resource-policy: keep` 的 Namespace、APIService、Validating/MutatingWebhookConfiguration，轮询至其消失。helm 自带的等待还会等待带 keep 注解的资源（如 kargo 的 CRD、PVC），而它们永远不会被删除，必然超时。紧接着的 namespace 删除或重装仍不会撞上 chart 自带的 Namespace、Webhook、APIService；
@@ -402,10 +395,10 @@ zqstack-control-plane / zqstack-worker                   │
 
 ### 6.2 前置依赖
 
-部分组件存在硬前置（如 kargo 依赖 cert-manager 的 CRD 与 webhook，UI 组件依赖 traefik 网关）。`service/component.Config` 通过 `Dependencies` 声明：
+部分组件存在硬前置（如 kargo 依赖 cert-manager 的 CRD 与 webhook，UI 组件依赖 traefik 网关）。`catalog.Spec` 通过 `Dependencies` 声明：
 
 ```go
-Dependencies: []service/component.Dependency{{
+Dependencies: []catalog.Dependency{{
     ReleaseName: "cert-manager",
     Namespace:   "cert-manager",
     Chart:       "cert-manager-v1.21.3.tgz",
@@ -463,15 +456,15 @@ install / update 在部署主组件之前逐个检查依赖：
 
 | 层 | 手段 | 覆盖重点 |
 | --- | --- | --- |
-| 命令层 verb | `internal/testkit` fake（录制 Docker / kind / Helm / kube / state 调用） | install / update / uninstall 全编排：回滚、purge 分支、dry-run、依赖安装顺序、update 不重复拉镜像 |
-| cmdkit | 真实 flag 组装 + Runtime 断言 | manifest 管线、Bind、DryRun |
+| service | `internal/testkit` fake（录制 Docker / kind / Helm / kube / state 调用），经 `Deps` 注入 | install / update / uninstall 全编排：回滚、purge 分支、dry-run、依赖安装顺序、update 不重复拉镜像 |
+| cmdkit | 真实 flag 组装 | manifest 管线、`NewLifecycleCommand`、DryRun |
 | runtime/helm | 内存 storage + fake kube client（helm 官方测试同款 fixture） | install / update / uninstall、purge 守卫、update 回退 install |
 | runtime/kind | 注入命令执行器，捕获参数与渲染出的 kind 配置 | 参数拼装、registry 重定向渲染、拓扑指纹、删除缺失集群不报错 |
 | runtime/docker | 纯函数与探针单测 | 端口绑定、restartPolicy、spec 校验、socket 发现、就绪探测 |
-| doctor 端口检查 | 注入 `Runtime.PortInUse` 与 fake docker | 已安装但未声明的服务纳入检查、外来占用给出建议、manifest 已声明端口被跳过、运行中的 zqstack 容器视为正常、已停止的容器不能解释占用、无空闲端口 |
+| doctor 端口检查 | 注入 `Deps.PortInUse` 与 fake docker | 已安装但未声明的服务纳入检查、外来占用给出建议、manifest 已声明端口被跳过、运行中的 zqstack 容器视为正常、已停止的容器不能解释占用、无空闲端口 |
 | manifest / state / persist / runtime/probe | 纯单元测试 | 默认值、校验、原子写、文件锁、危险路径拒绝；真实监听器验证占用探测（含通配地址监听） |
 
-命令树形态（资源 × 动词齐全、`--purge` 存在）由 `cli` 包的树形测试覆盖，纯装配壳不重复单测。覆盖率原则：主流程必须能不碰守护进程测通；SDK 薄封装层允许只测纯函数部分。
+命令树形态（资源 × 动词齐全、`--purge` 存在）由 `internal/commands_test.go` 的树形测试覆盖，纯装配壳不重复单测。覆盖率原则：主流程必须能不碰守护进程测通；SDK 薄封装层允许只测纯函数部分。
 
 ## 9. 扩展指南
 
@@ -479,17 +472,17 @@ install / update 在部署主组件之前逐个检查依赖：
 
 **新增 docker 服务**（以 `minio` 为例）：
 
-1. `internal/manifest/types.go` 与 `defaults.go`：加 schema 与默认值（镜像钉版）；
-2. `cmd/zqstack/cmd/minio/`：`minio.go` 放 `NewCmd`、容器规格、`service/container.Config`；`install.go` / `update.go` / `uninstall.go` 只装配 `service/container.New*Cmd(cfg)`；`get.go` 自行实现（输出含各服务访问入口）并导出 `Service()`（`service/container.Service(cfg, get)`）；
-3. `cmd/zqstack/cmd/root.go`：挂到命令树；`catalog/catalog.go`：加入全量命令的服务清单；
-4. 测试：规格测试 + fake 流程测试（参考 `cli/gitea/`）。
+1. `internal/manifest/`：加 schema 与默认值（镜像钉版，默认值只改 `defaults.go`）；
+2. `internal/service/minio/`：以 `container.Spec` 描述容器规格与数据目录，用 `container.New(spec, deps)` 作底座，导出 `New(Deps)` 与 `Install` / `Update` / `Get` / `Uninstall`；
+3. `cmd/zqstack/cmd/minio.go`：用 `cmdkit.NewLifecycleCommand` 声明命令；`cmd/zqstack/app` 装配 service，并加入 stack 的有序 `Unit` 清单；
+4. 测试：规格测试 + fake 流程测试（参考 `internal/service/gitea`）。
 
 **新增 helm 组件**（以 `loki` 为例）：
 
 1. `assets/charts/`：放入钉版 tgz，更新其 README 清单；
-2. `cmd/zqstack/cmd/k8s/loki/`：`loki.go` 放 `service/component.Config`，四个动词文件各自转发到 `service/component.New*Cmd(cfg)`（参考 `cli/k8s/radar/`）；
-3. `internal/manifest/defaults.go`：在组件默认值中加命名空间；
-4. 在 `Config` 中给出 `MinimalValues`（各 workload 的最小资源），`render_test.go` 断言所有容器带 limits；包内导出 `Service()`（`service/component.Service(cfg)`）并加入 `catalog/catalog.go`；
-5. 有 UI 就在 `Config` 中声明 `IngressGateway` 依赖与 `PrepareValues`；有其他前置依赖就写进 `Dependencies`，安装顺序自动处理。
+2. `internal/manifest/defaults.go`：补充默认 namespace；
+3. `internal/catalog/specs.go`：注册 `Spec`（chart、namespace、依赖、访问入口、`MinimalValues`），无需新增 cmd 代码；
+4. 确保 `internal/service/component/render_test.go` 通过：它离线渲染 chart，并断言所有容器带 limits；
+5. 有 UI 就在 `Spec` 中声明 `catalog.Gateway()` 依赖与 `IngressValues`；有其他前置依赖就写进 `Dependencies`，安装顺序自动处理。
 
-**新增动词**：签名保持 `func(ctx, *manifest.Manifest, cmdkit.Runtime) error`，用 `cmdkit.Bind` 装配，逻辑全部走 `rt` 注入的驱动。
+**新增动词**：所有资源统一暴露 `Install` / `Update` / `Get` / `Uninstall`，与 CLI 子命令 1:1；新增动词需先扩展 `cmdkit.Lifecycle` 与 `NewLifecycleCommand`，逻辑放在 service 内，经 `Deps` 注入驱动。

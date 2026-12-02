@@ -205,7 +205,7 @@ zqstack doctor | version
 
 | Verb | Behavior | Boundary |
 | --- | --- | --- |
-| `install` | Deploy from scratch and record the install | Fails if the resource already exists and points to `update` |
+| `install` | Deploy and record the install | Idempotent: a healthy target is skipped or converged in place; non-running leftovers and stuck releases are repaired; manifest changes still need `update` |
 | `get` | Print live status, endpoints, initial credentials | Read-only |
 | `update` | Converge to the manifest, keeping data | Docker services pull new images first, then recreate; see below for kind |
 | `uninstall` | Remove runtime objects and the install record | Keeps data by default; `--purge` deletes it |
@@ -419,7 +419,6 @@ Safeguards:
 | `doctor` reports `docker: FAIL` | Daemon not running, or socket not discovered | Start the Docker runtime; set `DOCKER_HOST` for non-standard locations |
 | Error `both bind ...` | Two ports in the manifest collide | Change one of them |
 | Port bind fails | Another process holds the port, e.g. macOS AirPlay on 5000 | Run `zqstack doctor` and apply the suggested port in the manifest (registry already defaults to 5001 to avoid 5000) |
-| `already installed ... use update` | The resource already exists | Use `update`, or `uninstall` first |
 | `kind update` reports immutable fields changed | Cluster name, node image, role or port mappings were modified | Pass `--yes` once recreation is acceptable |
 | helm install times out after 5 minutes | Slow image pulls or low resources | Check the network and Docker memory, then rerun `update` (a stuck dependency is repaired) |
 | `*.localhost` is unreachable | Gateway not installed, or the 8088/8443 mappings are disabled | `zqstack k8s traefik get` to see the gateway endpoints; check `extraPortMappings` |
@@ -430,7 +429,7 @@ Safeguards:
 
 - macOS and Linux only; the kind cluster and the docker services share one Docker daemon.
 - Each component is pinned to one chart version; upgrading a chart means replacing the tgz in the repository and rebuilding.
-- The one-shot commands are `install`, `get` and `uninstall`; whole-stack `update` is done service by service.
+- `zqstack stack update` converges the whole stack but has no `--yes`: when immutable `kindCluster` topology fields change, run `zqstack kind update --yes` separately to confirm the rebuild.
 - Whole-stack `uninstall` removes everything installed, not only what the manifest declares. It asks no confirmation, and `--purge` deletes data as well.
 - kafka uses a fixed `CLUSTER_ID` and is meant for local single-node use only.
 
