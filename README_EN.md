@@ -214,6 +214,8 @@ zqstack doctor | version
 
 `get` masks passwords by default; add `--show-password` to print them (gitea, grafana, argocd, kargo).
 
+`stack start` / `stop` are local-stack only: `--kubeconfig` / `--context` (an external cluster) is refused, and no new configuration is applied (they only start or stop existing containers and nodes; config changes go through `update`).
+
 ### get output
 
 `zqstack stack get` (whole stack) and each service's own `get` print the same layout: a status line, then the endpoints (`frontend` is for browsers, `backend` for programs) and details:

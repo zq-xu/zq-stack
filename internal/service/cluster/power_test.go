@@ -71,6 +71,30 @@ func TestStartStopRequireClusterAndHonorDryRun(t *testing.T) {
 	}
 }
 
+func TestWireRegistrySkipsStoppedNodes(t *testing.T) {
+	f, _ := twoNodeFixture("exited")
+	m := testkit.Manifest(t.TempDir())
+	if err := f.service(false).WireRegistry(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.dock.ExecCalls) != 0 || len(f.kube.ConfigMaps) != 0 || len(f.kube.DeletedConfigMaps) != 0 {
+		t.Error("wiring touched a stopped cluster")
+	}
+}
+
+func TestUpdateStartsStoppedCluster(t *testing.T) {
+	f := newFixture()
+	m := testkit.Manifest(t.TempDir())
+	installed(t, f, m)
+	f.dock.Statuses = map[string]string{"zqstack-control-plane": "exited"}
+	if err := f.service(false).Update(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"zqstack-control-plane"}; !slices.Equal(f.dock.Started, want) {
+		t.Errorf("Started = %v, want %v", f.dock.Started, want)
+	}
+}
+
 func TestGetReportsStoppedCluster(t *testing.T) {
 	f, _ := twoNodeFixture("exited")
 	if err := f.service(false).Get(context.Background(), testkit.Manifest(t.TempDir()), false); err != nil {

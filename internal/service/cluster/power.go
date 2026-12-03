@@ -35,6 +35,26 @@ func (s *Service) nodesRunning(ctx context.Context, nodes []string) (bool, error
 	return true, nil
 }
 
+// nodesStopped reports whether any existing node container is not
+// running. Absent containers do not count as stopped.
+func (s *Service) nodesStopped(ctx context.Context, nodes []string) (bool, error) {
+	cli, err := s.deps.Docker()
+	if err != nil {
+		return false, err
+	}
+	defer cli.Close()
+	for _, node := range nodes {
+		status, err := cli.ContainerStatus(ctx, node)
+		if err != nil {
+			return false, err
+		}
+		if status != "running" && status != "not-found" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // clusterNodes returns the node containers of the existing cluster; it
 // fails when the cluster does not exist.
 func (s *Service) clusterNodes(ctx context.Context, m *manifest.Manifest) ([]string, error) {

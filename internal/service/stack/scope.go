@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/zq-xu/zq-stack/internal/manifest"
 	"github.com/zq-xu/zq-stack/internal/runtime/target"
@@ -71,6 +72,15 @@ func (s *Service) clusterMissing(ctx context.Context, m *manifest.Manifest, u Un
 func (s *Service) isInstalled(ctx context.Context, m *manifest.Manifest, u Unit) (bool, error) {
 	if gone, err := s.clusterMissing(ctx, m, u); err != nil || gone {
 		return false, err
+	}
+	if u.InCluster() && s.localKind(m) {
+		stopped, err := s.stoppedComponents(ctx, m)
+		if err != nil {
+			return false, err
+		}
+		if stopped != nil {
+			return stopped[u.Name()], nil
+		}
 	}
 	return u.Installed(ctx, m)
 }
@@ -185,7 +195,8 @@ func (s *Service) helmRecords(m *manifest.Manifest) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, r := range recs {
 		if r.Kind == "helm" && r.Meta["context"] == "kind-"+m.KindCluster.ClusterName {
-			out[r.Name] = true
+			name, _, _ := strings.Cut(r.Name, "@")
+			out[name] = true
 		}
 	}
 	return out, nil

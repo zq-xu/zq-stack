@@ -15,7 +15,7 @@ zq-stack 是个人技术基础设施与工具仓库，当前主体是 Go CLI 工
 - 首次使用：`zqstack init` 生成 `<dataRoot>/manifest.yaml`（不覆盖已有）
 - 本地服务与集群：`zqstack <resource> <verb>`（resource = gitea/registry/redis/kafka/kind）
 - 集群内组件：`zqstack k8s <component> <verb>`（component = traefik/radar/prometheus/grafana/argocd/kargo/keda）
-- verb = install / get / update / uninstall；另有只读的 `zqstack doctor` 环境体检；全量命令：`zqstack stack install`（一键安装 manifest 中声明的全部服务）、`zqstack stack get`（所有已安装服务的状态 + 前端/后端访问入口）、`zqstack stack update`（按 manifest 收敛全部已安装服务）与 `zqstack stack uninstall [--purge]`（按清单逆序卸载全部已安装服务，不限于已声明的）
+- verb = install / get / update / uninstall；另有只读的 `zqstack doctor` 环境体检；全量命令：`zqstack stack install`（一键安装 manifest 中声明的全部服务）、`zqstack stack get`（所有已安装服务的状态 + 前端/后端访问入口）、`zqstack stack update`（按 manifest 收敛全部已安装服务）与 `zqstack stack uninstall [--purge]`（按清单逆序卸载全部已安装服务，不限于已声明的）；另有 `zqstack stack start` / `stop`（启停已安装的容器与 kind 节点，不删除任何内容、不应用新配置），仅限本地栈，指定外部集群（`--kubeconfig`/`--context`）时拒绝
 
 ## 代码结构
 

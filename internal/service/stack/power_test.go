@@ -86,11 +86,26 @@ func TestGetWithStoppedKindListsComponentsFromState(t *testing.T) {
 	kind, comp := unit("kind", false), unit("traefik", true)
 	kind.present, kind.unhealthy = true, true
 	r := newRig(rigOpts{clusters: []string{clusterName}}, kind, comp)
-	_ = r.state.Set(state.Record{Name: "traefik", Kind: "helm", Meta: map[string]string{"context": "kind-" + clusterName}})
+	_ = r.state.Set(state.Record{Name: "traefik@kind-" + clusterName, Kind: "helm", Meta: map[string]string{"context": "kind-" + clusterName}})
 	if err := r.svc.Get(context.Background(), declared(t, "kind"), false); err != nil {
 		t.Fatal(err)
 	}
 	if comp.gets != 0 || !strings.Contains(r.out.String(), "traefik: stopped (kind cluster stopped)") {
 		t.Errorf("gets=%d out=%q", comp.gets, r.out.String())
+	}
+}
+
+func TestIsInstalledUsesStateLedgerWhileKindStopped(t *testing.T) {
+	kind, comp, other := unit("kind", false), unit("traefik", true), unit("radar", true)
+	kind.present, kind.unhealthy = true, true
+	comp.present, other.present = false, true
+	r := newRig(rigOpts{clusters: []string{clusterName}}, kind, comp, other)
+	_ = r.state.Set(state.Record{Name: "traefik@kind-" + clusterName, Kind: "helm", Meta: map[string]string{"context": "kind-" + clusterName}})
+	m := declared(t, "kind")
+	if ok, err := r.svc.isInstalled(context.Background(), m, comp); err != nil || !ok {
+		t.Errorf("traefik installed = %v, err = %v; want true from ledger", ok, err)
+	}
+	if ok, err := r.svc.isInstalled(context.Background(), m, other); err != nil || ok {
+		t.Errorf("radar installed = %v, err = %v; want false (not in ledger)", ok, err)
 	}
 }

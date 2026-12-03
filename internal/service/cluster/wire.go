@@ -41,6 +41,10 @@ func (s *Service) WireRegistry(ctx context.Context, m *manifest.Manifest) error 
 	if err != nil {
 		return err
 	}
+	// Stopped nodes cannot take exec or API calls; Start re-wires them.
+	if stopped, err := s.nodesStopped(ctx, nodes); err != nil || stopped {
+		return err
+	}
 	if err := s.connectNodes(ctx, m, nodes); err != nil {
 		return err
 	}

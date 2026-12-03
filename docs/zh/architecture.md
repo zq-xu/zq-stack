@@ -124,7 +124,7 @@ cobra RunE ──► Prepare ──► LoadManifest（路径解析 + flag 覆盖
 
 ### 全量命令
 
-`zqstack stack install`、`zqstack stack get`、`zqstack stack update` 与 `zqstack stack uninstall` 不属于任何单个资源，由 `service/stack` 编排。每个资源实现 `stack.Unit`（`Name`、`InCluster`、`Installed`、`Ready`、`Install`、`Update`、`Uninstall`、`Get`），`app` 按依赖顺序组装有序清单：registry、gitea、redis、kafka、kind，随后是 `catalog.All()` 的 helm 组件（traefik 在前）：traefik、prometheus、grafana、radar、argocd、kargo、keda。`Installed` 表示以任意状态存在（failed 的 helm release、已停止的容器、容器被手动删除后残留的 state 记录），供 `get` 与 `uninstall` 使用；`Ready` 表示健康（release 为 `deployed`、容器为 `running`），供 `install` 判断是否跳过。指定外部集群（`--kubeconfig` / `--context`）时，四个命令只作用于集群内组件：本地 kind、docker 服务、docker 网络与数据根均不会被触碰。
+`zqstack stack install`、`zqstack stack get`、`zqstack stack update` 与 `zqstack stack uninstall` 不属于任何单个资源，由 `service/stack` 编排。另有 `zqstack stack start` / `stop`：仅限本地栈，指定外部集群（`--kubeconfig` / `--context`）时直接拒绝；`start` 按清单顺序、`stop` 逆序启停已安装的容器与 kind 节点，不删除任何内容，也不应用新配置（配置变更走 `update`）。每个资源实现 `stack.Unit`（`Name`、`InCluster`、`Installed`、`Ready`、`Install`、`Update`、`Uninstall`、`Get`），`app` 按依赖顺序组装有序清单：registry、gitea、redis、kafka、kind，随后是 `catalog.All()` 的 helm 组件（traefik 在前）：traefik、prometheus、grafana、radar、argocd、kargo、keda。`Installed` 表示以任意状态存在（failed 的 helm release、已停止的容器、容器被手动删除后残留的 state 记录），供 `get` 与 `uninstall` 使用；`Ready` 表示健康（release 为 `deployed`、容器为 `running`），供 `install` 判断是否跳过。指定外部集群（`--kubeconfig` / `--context`）时，四个命令只作用于集群内组件：本地 kind、docker 服务、docker 网络与数据根均不会被触碰。
 
 | 命令 | 行为 |
 | --- | --- |
@@ -132,6 +132,7 @@ cobra RunE ──► Prepare ──► LoadManifest（路径解析 + flag 覆盖
 | `get` | 逐个判断是否已安装：已安装则调用其 `Get`；已声明但未安装则输出 `not installed (declared in manifest)`；两者皆否不输出。本地 kind 不存在时，集群内组件直接视为未安装，不去连接不可达的 API |
 | `update` | 按服务清单顺序逐个调用 `Update`，将已安装服务收敛到最新 manifest；默认保留数据，单个失败不中断并在末尾汇总错误 |
 | `uninstall [--purge]` | 按服务清单的**逆序**逐个卸载已安装的服务（集群内组件 → kind → docker 服务），保证依赖方先于被依赖方；不限于 manifest 声明的服务，与 `get` 的视图一致。单个失败不中断，汇总为一个错误；`--purge` 透传给每个服务，无确认提示。目标是将被删除的本地 kind 集群时，集群内组件不再逐个 helm 卸载（删集群即带走），`--purge` 在集群确实删除成功后清理它们的组件数据目录（如 kargo 的登录凭据；`--dry-run` 不清理）。全部成功卸载后收尾：共享的 `zqstack` docker 网络若无容器接入则删除（仅限带 `managed-by=zqstack` 标签的）；`--purge` 另外在已无安装记录时删除 `state/state.json`，数据根随之为空则一并删除（有其他文件如 `manifest.yaml` 则保留）；失败或 `--dry-run` 不收尾 |
+| `start` / `stop` | 仅限本地栈（外部集群直接拒绝）：`start` 按清单顺序、`stop` 逆序启停已安装的 docker 服务与 kind 节点；不删除任何内容，不应用新配置 |
 
 `Unit.Install` / `Unit.Uninstall` 就是单个资源的 `install` / `uninstall` 实现，因此全量命令与逐个命令行为一致。`get` 的输出由 `output.PrintEndpoints` / `PrintField` 统一格式：`frontend`（浏览器）与 `backend`（程序，含 docker 网络内的 `<容器名>:<端口>` 或集群内 Service DNS）。
 
@@ -240,6 +241,8 @@ type Deps struct {
 - **文件锁**：写操作在 `state.json.lock` 上持有 `flock`，并发的 zqstack 进程不会交错读改写而互相丢记录；读取无需加锁。`flock` 是 Unix 接口，因此不支持 Windows。
 
 是否已安装以实时状态为准，不信任记录：`zqstack stack get` 与 `zqstack stack install` 都直接查询容器、集群与 helm release，资源被外部删除后 `get` 显示“已声明未安装”，`install` 会重新安装。记录只服务于 `update` / `uninstall` 的收敛（旧容器名、拓扑指纹、数据目录）。
+
+例外：本地 kind 集群处于停止状态时，其 API 不可达，集群内组件回退读取 `state.json`（按 `组件名@kube context` 记录判断是否已安装），`get` 显示 `stopped`，`uninstall` 不会漏删组件数据，`update` 不会因 API 不可达而失败。
 
 ### 4.4 数据目录
 

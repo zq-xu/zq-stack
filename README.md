@@ -216,6 +216,8 @@ zqstack doctor | version
 
 `get` 的密码默认掩码，加 `--show-password` 明文输出（gitea、grafana、argocd、kargo）。
 
+`stack start` / `stop` 仅限本地栈：指定 `--kubeconfig` / `--context`（外部集群）时直接拒绝，也不应用新配置（只启停现有容器与节点，配置变更走 `update`）。
+
 ### get 的输出
 
 `zqstack stack get`（全量）与各服务的 `get`（单个）使用同一种格式：状态行，随后是访问入口（`frontend` 为浏览器访问，`backend` 为程序连接）和详情：
