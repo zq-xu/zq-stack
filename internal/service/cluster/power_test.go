@@ -95,6 +95,23 @@ func TestUpdateStartsStoppedCluster(t *testing.T) {
 	}
 }
 
+func TestInstallStartsStoppedCluster(t *testing.T) {
+	f, _ := twoNodeFixture("exited")
+	m := testkit.Manifest(t.TempDir())
+	if err := f.service(false).Install(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"n1", "n2"}; !slices.Equal(f.dock.Started, want) {
+		t.Errorf("Started = %v, want %v", f.dock.Started, want)
+	}
+	if len(f.kind.Created) != 0 {
+		t.Errorf("Created = %v, want none", f.kind.Created)
+	}
+	if len(f.kube.NodesReady) != 1 || len(f.kind.Exports) != 1 {
+		t.Errorf("converge did not run: ready=%v exports=%v", f.kube.NodesReady, f.kind.Exports)
+	}
+}
+
 func TestGetReportsStoppedCluster(t *testing.T) {
 	f, _ := twoNodeFixture("exited")
 	if err := f.service(false).Get(context.Background(), testkit.Manifest(t.TempDir()), false); err != nil {

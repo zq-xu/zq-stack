@@ -47,14 +47,15 @@ func (s *Service) UpdateConfirmed(ctx context.Context, m *manifest.Manifest, yes
 	}
 	changes := topologyChanges(rec, clusterSpec(m))
 	if len(changes) == 0 {
-		return s.convergeInPlace(ctx, m)
+		return s.convergeInPlace(ctx, m, false)
 	}
 	return s.recreate(ctx, m, rec, recreatePlan{changes: changes, yes: yes})
 }
 
 // convergeInPlace starts a stopped cluster before converging it, since a
-// stopped cluster's API is unreachable; a running one is only converged.
-func (s *Service) convergeInPlace(ctx context.Context, m *manifest.Manifest) error {
+// stopped cluster's API is unreachable; a running one is only converged,
+// waiting for node readiness when wait is true.
+func (s *Service) convergeInPlace(ctx context.Context, m *manifest.Manifest, wait bool) error {
 	nodes, err := s.deps.Kind(s.deps.Out).Nodes(ctx, m.KindCluster.ClusterName)
 	if err != nil {
 		return err
@@ -64,7 +65,7 @@ func (s *Service) convergeInPlace(ctx context.Context, m *manifest.Manifest) err
 	} else if stopped {
 		return s.Start(ctx, m)
 	}
-	return s.converge(ctx, m, false)
+	return s.converge(ctx, m, wait)
 }
 
 // recreatePlan is the confirmed (or not) topology change of one update.

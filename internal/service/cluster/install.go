@@ -34,10 +34,11 @@ func (s *Service) Install(ctx context.Context, m *manifest.Manifest) error {
 	if err != nil {
 		return err
 	}
-	if !exists {
-		if err := s.create(ctx, m); err != nil {
-			return err
-		}
+	if exists {
+		return s.convergeInPlace(ctx, m, true)
+	}
+	if err := s.create(ctx, m); err != nil {
+		return err
 	}
 	return s.converge(ctx, m, true)
 }
