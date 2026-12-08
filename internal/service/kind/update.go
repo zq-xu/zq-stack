@@ -78,7 +78,7 @@ type recreatePlan struct {
 // anew, but only when the user confirmed the disruption.
 func (s *Service) recreate(ctx context.Context, m *manifest.Manifest, rec state.Record, plan recreatePlan) error {
 	if !plan.yes {
-		return fmt.Errorf("kind cluster %s: immutable fields changed (%s); pass --yes to recreate (all workloads restart and cluster resources are lost)",
+		return fmt.Errorf("kind cluster %s: immutable fields changed (%s); run `zqstack kind update --yes` to recreate (all workloads restart and cluster resources are lost)",
 			m.KindCluster.ClusterName, strings.Join(plan.changes, ", "))
 	}
 	if err := s.deleteClusters(ctx, m, rec); err != nil {

@@ -61,11 +61,69 @@ func (s *Service) clusterMissing(ctx context.Context, m *manifest.Manifest, u Un
 	if !u.InCluster() || !s.localKind(m) {
 		return false, nil
 	}
-	names, err := s.deps.Kind(s.deps.Out).List(ctx)
+	names, err := s.kindNames(ctx)
 	if err != nil {
 		return false, err
 	}
 	return !slices.Contains(names, m.KindCluster.ClusterName), nil
+}
+
+// lookups caches the kind subprocess results within one read-only or
+// uninstall flow; resetLookups drops them whenever state may change.
+type lookups struct {
+	names     []string
+	namesOK   bool
+	stopped   map[string]bool
+	stoppedOK bool
+}
+
+// resetLookups discards the cached cluster lookups.
+func (s *Service) resetLookups() { s.cache = lookups{} }
+
+// kindNames lists the kind clusters, once per cache lifetime.
+func (s *Service) kindNames(ctx context.Context) ([]string, error) {
+	if s.cache.namesOK {
+		return s.cache.names, nil
+	}
+	names, err := s.deps.Kind(s.deps.Out).List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.cache.names, s.cache.namesOK = names, true
+	return names, nil
+}
+
+// isManaged is isInstalled narrowed for mutating runs: on an external
+// cluster only units with a state record count, so releases zqstack
+// never installed are never touched.
+func (s *Service) isManaged(ctx context.Context, m *manifest.Manifest, u Unit) (bool, error) {
+	if !s.localKind(m) {
+		recorded, err := s.recorded(m, u)
+		if err != nil || !recorded {
+			return false, err
+		}
+	}
+	return s.isInstalled(ctx, m, u)
+}
+
+// recorded reports whether state.json holds a record of u on the target
+// context.
+func (s *Service) recorded(m *manifest.Manifest, u Unit) (bool, error) {
+	st, err := s.deps.State(m.DataRoot)
+	if err != nil {
+		return false, err
+	}
+	recs, err := st.List()
+	if err != nil {
+		return false, err
+	}
+	key := u.Name() + "@" + s.deps.Target.Context
+	for _, r := range recs {
+		if r.Name == key {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // isInstalled is Unit.Installed with the missing-cluster refinement.
@@ -97,6 +155,8 @@ func (s *Service) isReady(ctx context.Context, m *manifest.Manifest, u Unit) (bo
 // Services that are neither declared nor installed stay out of the
 // output; a service whose lookup fails is reported and the run goes on.
 func (s *Service) Get(ctx context.Context, m *manifest.Manifest, showPassword bool) error {
+	s.resetLookups()
+	defer s.resetLookups()
 	stopped, err := s.stoppedComponents(ctx, m)
 	if err != nil {
 		return err
@@ -161,6 +221,18 @@ func (s *Service) getStopped(m *manifest.Manifest, u Unit, v *view) {
 // is not running; then it returns the names of the helm components
 // recorded against its kube context.
 func (s *Service) stoppedComponents(ctx context.Context, m *manifest.Manifest) (map[string]bool, error) {
+	if s.cache.stoppedOK {
+		return s.cache.stopped, nil
+	}
+	stopped, err := s.lookupStopped(ctx, m)
+	if err == nil {
+		s.cache.stopped, s.cache.stoppedOK = stopped, true
+	}
+	return stopped, err
+}
+
+// lookupStopped does the uncached stoppedComponents work.
+func (s *Service) lookupStopped(ctx context.Context, m *manifest.Manifest) (map[string]bool, error) {
 	if !s.localKind(m) {
 		return nil, nil
 	}

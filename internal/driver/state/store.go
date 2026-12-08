@@ -75,6 +75,11 @@ func (s *Store) Delete(name string) error {
 // record left, or any foreign file in those directories, it keeps them.
 // The store must not be used afterwards.
 func (s *Store) Cleanup() error {
+	return s.withLock(s.cleanup)
+}
+
+// cleanup is Cleanup's body, run under the state lock.
+func (s *Store) cleanup() error {
 	recs, err := s.load()
 	if err != nil {
 		return err

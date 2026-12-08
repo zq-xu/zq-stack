@@ -66,7 +66,7 @@ func RequireLimits(t testing.TB, docs map[string]string, skip ...string) {
 		if !checkable(path, skip) {
 			continue
 		}
-		dec := yaml.NewDecoder(strings.NewReader(text))
+		dec := yaml.NewDecoder(strings.NewReader(strings.ReplaceAll(text, "---#", "---\n#")))
 		for {
 			var doc any
 			if err := dec.Decode(&doc); err != nil {

@@ -77,7 +77,8 @@ type Deps struct {
 
 // Service runs the whole-stack verbs.
 type Service struct {
-	deps Deps
+	deps  Deps
+	cache lookups
 }
 
 // New builds the stack service.
@@ -127,13 +128,15 @@ func (s *Service) Update(ctx context.Context, m *manifest.Manifest) error {
 // updatable lists the scoped units the manifest declares or that are
 // installed.
 func (s *Service) updatable(ctx context.Context, m *manifest.Manifest) ([]Unit, error) {
+	s.resetLookups()
+	defer s.resetLookups()
 	var out []Unit
 	for _, u := range s.scoped(m) {
 		if s.isWanted(m, u) {
 			out = append(out, u)
 			continue
 		}
-		ok, err := s.isInstalled(ctx, m, u)
+		ok, err := s.isManaged(ctx, m, u)
 		if err != nil {
 			return nil, fmt.Errorf("check %s: %w", u.Name(), err)
 		}
@@ -156,7 +159,10 @@ func (s *Service) runAll(ctx context.Context, m *manifest.Manifest, p *pass) err
 			continue
 		}
 		progress := fmt.Sprintf("[%d/%d] ", i+1, len(p.units))
-		if err := p.step(ctx, m, u, progress); err != nil {
+		s.resetLookups()
+		err := p.step(ctx, m, u, progress)
+		s.resetLookups()
+		if err != nil {
 			fmt.Fprintf(s.deps.Out, "%s: failed: %v\n", u.Name(), err)
 			failed = append(failed, u.Name())
 			kindFailed = kindFailed || u.Name() == manifest.SectionKind

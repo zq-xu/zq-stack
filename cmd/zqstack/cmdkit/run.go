@@ -69,6 +69,9 @@ func Prepare(cmd *cobra.Command) (Env, *manifest.Manifest, error) {
 	if err != nil {
 		return Env{}, nil, err
 	}
+	if opts.Kubeconfig, err = manifest.ExpandPath(opts.Kubeconfig); err != nil {
+		return Env{}, nil, err
+	}
 	m, err := LoadManifest(cmd, opts)
 	if err != nil {
 		return Env{}, nil, err

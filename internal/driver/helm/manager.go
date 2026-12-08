@@ -124,7 +124,7 @@ func (m *Manager) Update(ctx context.Context, req InstallRequest) error {
 	}
 	// Decide before recovering: recovery mutates the release history.
 	reinstall := st.needsReinstall()
-	if err := m.recoverRelease(ctx, cfg, req); err != nil {
+	if err := m.recoverRelease(ctx, cfg, req, st); err != nil {
 		return err
 	}
 	if reinstall {
@@ -246,8 +246,10 @@ func (m *Manager) sdkActionConfig(namespace string) (*action.Configuration, erro
 // sdkKubeClient builds a kubernetes clientset from the manager's
 // kubeconfig/context.
 func (m *Manager) sdkKubeClient() (kubernetes.Interface, error) {
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	rules.ExplicitPath = m.kubeconfig
 	restCfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		&clientcmd.ClientConfigLoadingRules{ExplicitPath: m.kubeconfig},
+		rules,
 		&clientcmd.ConfigOverrides{CurrentContext: m.context},
 	).ClientConfig()
 	if err != nil {

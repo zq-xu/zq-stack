@@ -40,6 +40,21 @@ func TestChartsRenderOfflineWithLimits(t *testing.T) {
 			}
 			testkit.RequireLimits(t, docs, skipDisabled(spec.Name)...)
 		}
+		requireDependencyLimits(t, spec)
+	}
+}
+
+// requireDependencyLimits renders the chart of every dependency (kargo's
+// cert-manager) and asserts its containers carry limits too.
+func requireDependencyLimits(t *testing.T, spec catalog.Spec) {
+	t.Helper()
+	m := testkit.Manifest(t.TempDir())
+	for _, dep := range spec.Dependencies {
+		req := dependencyRequest(m, dep)
+		docs := testkit.RenderChart(t, testkit.RenderRequest{
+			Release: req.ReleaseName, Chart: req.ChartName, Namespace: req.Namespace, Values: req.Values,
+		})
+		testkit.RequireLimits(t, docs)
 	}
 }
 

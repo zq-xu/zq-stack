@@ -53,10 +53,10 @@ func (m *Manifest) validateServicePorts() []error {
 	return errs
 }
 
-// bindKey identifies one host port binding.
-type bindKey struct {
-	addr, protocol string
-	port           int
+// binding is one host port binding with a normalized address.
+type binding struct {
+	field, addr, protocol string
+	port                  int
 }
 
 // bindings collects host port bindings and reports collisions. Only the
@@ -64,17 +64,37 @@ type bindKey struct {
 // not installed by `zqstack stack install`, so its default ports must
 // not block a declared one.
 type bindings struct {
-	owners map[bindKey]string
-	errs   []error
+	items []binding
+	errs  []error
 }
 
-func (b *bindings) add(field, addr, protocol string, port int) {
-	k := bindKey{addr: strings.ToUpper(addr), protocol: strings.ToUpper(protocol), port: port}
-	if other, ok := b.owners[k]; ok {
-		b.errs = append(b.errs, fmt.Errorf("%s and %s both bind %s:%d/%s", other, field, addr, port, k.protocol))
-		return
+// isWildcardAddr reports whether addr binds every interface.
+func isWildcardAddr(addr string) bool {
+	return addr == "0.0.0.0" || addr == "::"
+}
+
+// normalizeAddr canonicalizes an IP literal; other text is kept as is.
+func normalizeAddr(addr string) string {
+	if ip := net.ParseIP(addr); ip != nil {
+		return ip.String()
 	}
-	b.owners[k] = field
+	return addr
+}
+
+// add records a binding; a wildcard address collides with any address on
+// the same port and protocol.
+func (b *bindings) add(field, addr, protocol string, port int) {
+	n := binding{field: field, addr: normalizeAddr(addr), protocol: strings.ToUpper(protocol), port: port}
+	for _, o := range b.items {
+		if o.port != n.port || o.protocol != n.protocol {
+			continue
+		}
+		if o.addr == n.addr || isWildcardAddr(o.addr) || isWildcardAddr(n.addr) {
+			b.errs = append(b.errs, fmt.Errorf("%s and %s both bind %s:%d/%s", o.field, field, addr, port, n.protocol))
+			return
+		}
+	}
+	b.items = append(b.items, n)
 }
 
 // validatePortConflicts rejects host port collisions: a manifest typo
@@ -82,7 +102,7 @@ func (b *bindings) add(field, addr, protocol string, port int) {
 // bind the IPv4 loopback, node mappings bind their declared listen
 // address.
 func (m *Manifest) validatePortConflicts() []error {
-	b := &bindings{owners: map[bindKey]string{}}
+	b := &bindings{}
 	for _, c := range m.ScopedServicePorts() {
 		b.add(c.Field, DefaultListenAddress, "TCP", c.Port)
 	}

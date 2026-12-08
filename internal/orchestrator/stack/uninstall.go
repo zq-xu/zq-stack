@@ -34,6 +34,8 @@ type removal struct {
 // the cluster is gone (--purge).
 func (s *Service) Uninstall(ctx context.Context, m *manifest.Manifest, purge bool) error {
 	units := s.scoped(m)
+	s.resetLookups()
+	defer s.resetLookups()
 	r := &removal{purge: purge, withCluster: s.clusterGoesAway(ctx, m, units)}
 	for i := len(units) - 1; i >= 0; i-- {
 		s.removeOne(ctx, m, units[i], r)
@@ -53,7 +55,7 @@ func (s *Service) Uninstall(ctx context.Context, m *manifest.Manifest, purge boo
 // removeOne uninstalls u when it is installed, or lets it ride on the
 // kind cluster delete when the cluster is going away anyway.
 func (s *Service) removeOne(ctx context.Context, m *manifest.Manifest, u Unit, r *removal) {
-	ok, err := s.isInstalled(ctx, m, u)
+	ok, err := s.isManaged(ctx, m, u)
 	if err == nil && !ok {
 		return
 	}
@@ -86,6 +88,7 @@ func (s *Service) absorb(u Unit, r *removal) {
 // cluster with --purge, the data of the components that rode on it.
 func (s *Service) uninstallUnit(ctx context.Context, m *manifest.Manifest, u Unit, r *removal) error {
 	fmt.Fprintf(s.deps.Out, "==> uninstalling %s\n", u.Name())
+	defer s.resetLookups()
 	if err := u.Uninstall(ctx, m, r.purge); err != nil {
 		return err
 	}

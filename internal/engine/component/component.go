@@ -84,19 +84,27 @@ func (s *Service) namespace(m *manifest.Manifest) string {
 }
 
 // kubeconfig returns the kubeconfig path: the global flag wins, otherwise
-// the kind kubeconfig under the data root.
+// the kind kubeconfig under the data root for the local cluster. An
+// external cluster keeps an empty path so default loading rules apply.
 func (s *Service) kubeconfig(m *manifest.Manifest) string {
 	if s.deps.Target.Kubeconfig != "" {
 		return s.deps.Target.Kubeconfig
+	}
+	if !target.IsLocalKind(m, s.deps.Target) {
+		return ""
 	}
 	return filepath.Join(m.DataRoot, "kind", "kubeconfig")
 }
 
 // contextName returns the kube context: the global flag wins, otherwise
-// the kind cluster's context.
+// the kind cluster's context for the local cluster. An external cluster
+// keeps an empty context (the kubeconfig's current-context).
 func (s *Service) contextName(m *manifest.Manifest) string {
 	if s.deps.Target.Context != "" {
 		return s.deps.Target.Context
+	}
+	if !target.IsLocalKind(m, s.deps.Target) {
+		return ""
 	}
 	return "kind-" + m.KindCluster.ClusterName
 }

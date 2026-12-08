@@ -89,13 +89,23 @@ func (s *Service) Name() string { return serviceName }
 // InCluster reports false: the cluster itself is not an in-cluster unit.
 func (s *Service) InCluster() bool { return false }
 
-// Installed reports whether the cluster exists under the manifest name.
+// Installed reports whether the cluster exists under the manifest name or
+// under the name recorded at install time, so a renamed clusterName still
+// leaves the old cluster visible to get and uninstall.
 func (s *Service) Installed(ctx context.Context, m *manifest.Manifest) (bool, error) {
 	names, err := s.deps.Kind(s.deps.Out).List(ctx)
 	if err != nil {
 		return false, err
 	}
-	return slices.Contains(names, m.KindCluster.ClusterName), nil
+	if slices.Contains(names, m.KindCluster.ClusterName) {
+		return true, nil
+	}
+	rec, ok, err := s.record(m)
+	if err != nil || !ok {
+		return false, err
+	}
+	old := rec.Meta["clusterName"]
+	return old != "" && slices.Contains(names, old), nil
 }
 
 // Ready reports whether the cluster exists and every node container is

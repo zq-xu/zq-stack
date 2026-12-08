@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,9 @@ func (s *Service) Install(ctx context.Context, m *manifest.Manifest) error {
 	if output.DryRun(s.deps.Out, s.deps.DryRun, "install kind cluster "+m.KindCluster.ClusterName) {
 		return nil
 	}
+	if err := s.refuseRenamed(ctx, m); err != nil {
+		return err
+	}
 	exists, err := s.Installed(ctx, m)
 	if err != nil {
 		return err
@@ -41,6 +45,24 @@ func (s *Service) Install(ctx context.Context, m *manifest.Manifest) error {
 		return err
 	}
 	return s.converge(ctx, m, true)
+}
+
+// refuseRenamed fails when state.json records a different clusterName
+// whose cluster still exists: creating the new one would orphan it.
+func (s *Service) refuseRenamed(ctx context.Context, m *manifest.Manifest) error {
+	rec, ok, err := s.record(m)
+	old := rec.Meta["clusterName"]
+	if err != nil || !ok || old == "" || old == m.KindCluster.ClusterName {
+		return err
+	}
+	names, err := s.deps.Kind(s.deps.Out).List(ctx)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(names, old) {
+		return fmt.Errorf("kind cluster %s exists but clusterName is now %s; run `zqstack kind update --yes` to recreate", old, m.KindCluster.ClusterName)
+	}
+	return nil
 }
 
 // create prepares the data directories and creates the cluster.
@@ -99,11 +121,11 @@ func (s *Service) warnLowInotify(ctx context.Context, m *manifest.Manifest) erro
 		Cmd:       []string{"cat", "/proc/sys/fs/inotify/max_user_instances"},
 	})
 	if err != nil {
-		return fmt.Errorf("read inotify limit from %s: %w", node, err)
+		return nil // best-effort hint: never abort the install
 	}
 	value, err := strconv.Atoi(strings.TrimSpace(out))
 	if err != nil {
-		return fmt.Errorf("parse inotify limit %q: %w", strings.TrimSpace(out), err)
+		return nil
 	}
 	if value < inotifyWarnLevel {
 		fmt.Fprintf(s.deps.Out, "warning: fs.inotify.max_user_instances=%d is low for a %d-node cluster and may cause \"too many open files\"; raise it in the VM (or on the Linux host):\n  sysctl -w fs.inotify.max_user_instances=8192\n", value, len(m.KindCluster.Nodes))

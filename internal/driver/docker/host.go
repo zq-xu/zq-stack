@@ -20,6 +20,11 @@ func discoverHost(defaultSock, envHost string) string {
 	if envHost != "" || socketExists(defaultSock) {
 		return ""
 	}
+	if name := os.Getenv("DOCKER_CONTEXT"); name != "" && name != "default" {
+		// An explicitly selected context never falls back to another
+		// local socket.
+		return contextHost()
+	}
 	if h := contextHost(); h != "" {
 		return h
 	}
@@ -87,7 +92,10 @@ func readContextHost(path, name string) string {
 	if err := json.Unmarshal(data, &meta); err != nil || meta.Name != name {
 		return ""
 	}
-	if u, err := url.Parse(meta.Endpoints.Docker.Host); err == nil && u.Scheme == "unix" {
+	if u, err := url.Parse(meta.Endpoints.Docker.Host); err == nil {
+		if u.Scheme != "unix" {
+			return meta.Endpoints.Docker.Host // remote endpoint: ssh://, tcp://
+		}
 		if socketExists(u.Path) {
 			return meta.Endpoints.Docker.Host
 		}

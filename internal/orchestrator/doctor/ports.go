@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/zq-xu/zq-stack/internal/driver/probe"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
@@ -119,7 +120,7 @@ func (s *Service) plannedBindings(ctx context.Context, m *manifest.Manifest) []p
 	nodes, _ := s.deps.Kind(io.Discard).Nodes(ctx, m.KindCluster.ClusterName)
 	for i, n := range m.KindCluster.Nodes {
 		for j, p := range n.ExtraPortMappings {
-			if p.Protocol != "" && p.Protocol != "TCP" {
+			if p.Protocol != "" && !strings.EqualFold(p.Protocol, "TCP") {
 				continue
 			}
 			field := fmt.Sprintf("kindCluster.nodes[%d].extraPortMappings[%d].hostPort", i, j)

@@ -155,8 +155,8 @@ func TestIngressMappingDefaults(t *testing.T) {
 		m.ApplyDefaults()
 		got := m.KindCluster.Nodes[0].ExtraPortMappings
 		want := []PortMapping{
-			{ContainerPort: catalog.IngressHTTPNodePort, HostPort: IngressHTTPHostPort, ListenAddress: DefaultListenAddress},
-			{ContainerPort: catalog.IngressHTTPSNodePort, HostPort: IngressHTTPSHostPort, ListenAddress: DefaultListenAddress},
+			{ContainerPort: catalog.IngressHTTPNodePort, HostPort: IngressHTTPHostPort, ListenAddress: DefaultListenAddress, Protocol: "TCP"},
+			{ContainerPort: catalog.IngressHTTPSNodePort, HostPort: IngressHTTPSHostPort, ListenAddress: DefaultListenAddress, Protocol: "TCP"},
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("ExtraPortMappings = %+v, want the IPv4-only gateway pair %+v", got, want)

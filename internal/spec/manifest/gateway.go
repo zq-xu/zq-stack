@@ -1,6 +1,10 @@
 package manifest
 
-import "github.com/zq-xu/zq-stack/internal/spec/catalog"
+import (
+	"strings"
+
+	"github.com/zq-xu/zq-stack/internal/spec/catalog"
+)
 
 // GatewayHostPorts returns the host ports the kind nodes map the
 // gateway NodePorts to. Each is 0 when no mapping exists (disabled or
@@ -12,6 +16,9 @@ func (m *Manifest) GatewayHostPorts() (httpPort, httpsPort int) {
 	}
 	for _, n := range m.KindCluster.Nodes {
 		for _, p := range n.ExtraPortMappings {
+			if p.Protocol != "" && !strings.EqualFold(p.Protocol, "TCP") {
+				continue
+			}
 			switch p.ContainerPort {
 			case catalog.IngressHTTPNodePort:
 				httpPort = p.HostPort

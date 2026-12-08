@@ -43,6 +43,7 @@ func TestUninstallExternalClusterUninstallsComponents(t *testing.T) {
 	comp := unit("traefik", true)
 	comp.present = true
 	r := newRig(rigOpts{target: external}, comp)
+	_ = r.state.Set(state.Record{Name: "traefik@", Kind: "helm"})
 
 	if err := r.svc.Uninstall(context.Background(), declared(t), false); err != nil {
 		t.Fatalf("Uninstall: %v", err)
@@ -87,6 +88,7 @@ func TestExternalClusterLeavesLocalServicesAlone(t *testing.T) {
 	redis, kindUnit, comp := unit("redis", false), unit("kind", false), unit("traefik", true)
 	redis.present, kindUnit.present, comp.present = true, true, true
 	r := newRig(rigOpts{target: external}, redis, kindUnit, comp)
+	_ = r.state.Set(state.Record{Name: "traefik@", Kind: "helm"})
 	m := declared(t, "redis", "traefik")
 
 	if err := r.svc.Get(context.Background(), m, false); err != nil {

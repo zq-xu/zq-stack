@@ -45,8 +45,11 @@ func TestInstallSkipsDeployedDependencyAndBackfillsRecord(t *testing.T) {
 	if len(f.helm.Updated) != 0 {
 		t.Errorf("Updated = %+v, a healthy dependency must not be upgraded", f.helm.Updated)
 	}
-	if _, ok, _ := f.state.Get("cert-manager@kind-zqstack"); !ok {
+	if _, ok, _ := f.state.Get("cert-manager@"); !ok {
 		t.Error("existing dependency was not backfilled into state")
+	}
+	if rec, _, _ := f.state.Get("cert-manager@"); rec.Meta["owned"] == "true" {
+		t.Error("pre-existing dependency must not be marked owned")
 	}
 }
 
@@ -198,6 +201,9 @@ func TestUninstallIgnoresOtherClusterDependents(t *testing.T) {
 func TestPurgeRemovesOwnedDependencies(t *testing.T) {
 	f := newFixture()
 	f.record(t, "cert-manager@kind-zqstack", "cert-manager")
+	rec, _, _ := f.state.Get("cert-manager@kind-zqstack")
+	rec.Meta["owned"] = "true"
+	_ = f.state.Set(rec)
 
 	if err := f.local(t, "kargo").Uninstall(context.Background(), testkit.Manifest(t.TempDir()), true); err != nil {
 		t.Fatalf("Uninstall: %v", err)

@@ -25,17 +25,64 @@ func (s *Service) recordRelease(m *manifest.Manifest, release, namespace, chart 
 	if err != nil {
 		return err
 	}
+	meta := map[string]string{
+		"chart":      chart,
+		"context":    s.contextName(m),
+		"kubeconfig": s.kubeconfig(m),
+	}
+	if old, ok, err := st.Get(s.recordKey(m, release)); err == nil && ok && old.Meta[metaOwned] == "true" {
+		meta[metaOwned] = "true"
+	}
 	return st.Set(state.Record{
 		Name:        s.recordKey(m, release),
 		Kind:        "helm",
 		InstalledAt: time.Now(),
 		Namespace:   namespace,
-		Meta: map[string]string{
-			"chart":      chart,
-			"context":    s.contextName(m),
-			"kubeconfig": s.kubeconfig(m),
-		},
+		Meta:        meta,
 	})
+}
+
+// metaOwned marks a record of a prerequisite zqstack itself installed.
+const metaOwned = "owned"
+
+// markOwned flags a dependency record as installed by zqstack, so only
+// such prerequisites are ever removed on cleanup.
+func (s *Service) markOwned(m *manifest.Manifest, release string) error {
+	st, err := s.deps.State(m.DataRoot)
+	if err != nil {
+		return err
+	}
+	rec, ok, err := st.Get(s.recordKey(m, release))
+	if err != nil || !ok {
+		return err
+	}
+	rec.Meta[metaOwned] = "true"
+	return st.Set(rec)
+}
+
+// isOwned reports whether the release record carries the owned mark.
+func (s *Service) isOwned(m *manifest.Manifest, release string) (bool, error) {
+	st, err := s.deps.State(m.DataRoot)
+	if err != nil {
+		return false, err
+	}
+	rec, ok, err := st.Get(s.recordKey(m, release))
+	return err == nil && ok && rec.Meta[metaOwned] == "true", err
+}
+
+// hasStaleRelease reports whether the component still has a release in a
+// namespace recorded earlier (manifest namespace change).
+func (s *Service) hasStaleRelease(ctx context.Context, m *manifest.Manifest) (bool, error) {
+	st, err := s.deps.State(m.DataRoot)
+	if err != nil {
+		return false, err
+	}
+	rec, ok, err := st.Get(s.recordKey(m, s.spec.Name))
+	if err != nil || !ok || rec.Namespace == "" || rec.Namespace == s.namespace(m) {
+		return false, err
+	}
+	status, err := s.releaseStatusIn(ctx, m, rec.Namespace)
+	return status != "", err
 }
 
 // dropRecord removes one helm release's install record.

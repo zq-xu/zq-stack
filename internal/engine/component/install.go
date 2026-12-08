@@ -67,7 +67,11 @@ func (s *Service) Update(ctx context.Context, m *manifest.Manifest) error {
 // pending-install, pending-upgrade or failed must stay visible and
 // removable.
 func (s *Service) Installed(ctx context.Context, m *manifest.Manifest) (bool, error) {
-	return s.hasRelease(ctx, m, false)
+	ok, err := s.hasRelease(ctx, m, false)
+	if err != nil || ok {
+		return ok, err
+	}
+	return s.hasStaleRelease(ctx, m)
 }
 
 // Ready reports whether the release is deployed. Whole-stack install
@@ -80,14 +84,21 @@ func (s *Service) Ready(ctx context.Context, m *manifest.Manifest) (bool, error)
 // hasRelease looks the component's release up; deployedOnly restricts
 // the match to the healthy status.
 func (s *Service) hasRelease(ctx context.Context, m *manifest.Manifest, deployedOnly bool) (bool, error) {
-	rels, err := s.helm(m).List(ctx, s.namespace(m))
+	status, err := s.releaseStatusIn(ctx, m, s.namespace(m))
+	return status != "" && (!deployedOnly || status == statusDeployed), err
+}
+
+// releaseStatusIn returns the component release's status in a namespace,
+// or "" when it has none there.
+func (s *Service) releaseStatusIn(ctx context.Context, m *manifest.Manifest, namespace string) (string, error) {
+	rels, err := s.helm(m).List(ctx, namespace)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	for _, r := range rels {
-		if r.Name == s.spec.Name && (!deployedOnly || r.Status == statusDeployed) {
-			return true, nil
+		if r.Name == s.spec.Name {
+			return r.Status, nil
 		}
 	}
-	return false, nil
+	return "", nil
 }

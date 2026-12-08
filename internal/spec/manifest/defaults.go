@@ -1,6 +1,10 @@
 package manifest
 
-import "github.com/zq-xu/zq-stack/internal/spec/catalog"
+import (
+	"strings"
+
+	"github.com/zq-xu/zq-stack/internal/spec/catalog"
+)
 
 const (
 	// DefaultDataRoot is where zqstack keeps persisted data. uninstall
@@ -163,6 +167,10 @@ func (m *Manifest) applyKindClusterDefaults() {
 			p := &m.KindCluster.Nodes[i].ExtraPortMappings[j]
 			if p.ListenAddress == "" {
 				p.ListenAddress = DefaultListenAddress
+			}
+			p.Protocol = strings.ToUpper(p.Protocol)
+			if p.Protocol == "" {
+				p.Protocol = "TCP"
 			}
 		}
 	}

@@ -56,7 +56,10 @@ func (s *Service) ensureDependency(ctx context.Context, m *manifest.Manifest, de
 	if err := mgr.Install(ctx, req); err != nil {
 		return err
 	}
-	return s.recordRelease(m, req.ReleaseName, req.Namespace, req.ChartName)
+	if err := s.recordRelease(m, req.ReleaseName, req.Namespace, req.ChartName); err != nil {
+		return err
+	}
+	return s.markOwned(m, req.ReleaseName)
 }
 
 // dependencyRequest resolves a dependency's install request. When the
@@ -91,6 +94,12 @@ func dependencyRequest(m *manifest.Manifest, dep catalog.Dependency) helm.Instal
 func (s *Service) dropOwnedDependencies(ctx context.Context, m *manifest.Manifest) error {
 	for _, dep := range s.spec.Dependencies {
 		if _, managed := m.K8s[dep.ReleaseName]; managed {
+			continue
+		}
+		if owned, err := s.isOwned(m, dep.ReleaseName); err != nil || !owned {
+			if err != nil {
+				return err
+			}
 			continue
 		}
 		fmt.Fprintf(s.deps.Out, "removing dependency %s\n", dep.ReleaseName)

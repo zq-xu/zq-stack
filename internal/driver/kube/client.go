@@ -207,8 +207,10 @@ func labelTargets(want map[string]map[string]string, stale map[string][]string) 
 // sdkKubeClient builds a kubernetes clientset from the client's
 // kubeconfig/context.
 func (c *Client) sdkKubeClient() (kubernetes.Interface, error) {
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	rules.ExplicitPath = c.kubeconfig
 	restCfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		&clientcmd.ClientConfigLoadingRules{ExplicitPath: c.kubeconfig},
+		rules,
 		&clientcmd.ConfigOverrides{CurrentContext: c.context},
 	).ClientConfig()
 	if err != nil {

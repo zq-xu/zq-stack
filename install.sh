@@ -22,6 +22,7 @@ if [ -z "${VERSION:-}" ]; then
   VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")"
   VERSION="${VERSION##*/}"
 fi
+case "$VERSION" in v*) ;; *) VERSION="v$VERSION" ;; esac
 
 name="zqstack_${VERSION}_${os}_${arch}"
 tmp="$(mktemp -d)"
@@ -37,7 +38,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 else
   actual="$(shasum -a 256 "$tmp/$name.tar.gz" | cut -d' ' -f1)"
 fi
-expected="$(grep " $name.tar.gz\$" "$tmp/checksums.txt" | cut -d' ' -f1)"
+expected="$(awk -v f="$name.tar.gz" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/checksums.txt")"
 if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then
   echo "checksum mismatch for $name.tar.gz" >&2
   exit 1

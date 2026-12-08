@@ -10,12 +10,12 @@ BINDIR  ?= /usr/local/bin
 PLATFORMS ?= darwin/amd64 darwin/arm64 linux/amd64 linux/arm64
 
 build:
-	go build -ldflags "$(LDFLAGS)" -o bin/zqstack ./cmd/zqstack
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/zqstack ./cmd/zqstack
 
 # Install to $(BINDIR) (default /usr/local/bin). If it is not writable, run
 # `sudo make install`, or choose another directory: `make install BINDIR=~/.local/bin`.
 install:
-	go build -ldflags "$(LDFLAGS)" -o $(BINDIR)/zqstack ./cmd/zqstack
+	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINDIR)/zqstack ./cmd/zqstack
 
 # Cross-compile release archives into dist/: zqstack_<version>_<os>_<arch>.tar.gz
 # plus checksums.txt. Override the targets with PLATFORMS="linux/amd64".
@@ -32,7 +32,7 @@ dist:
 		tar -czf dist/$$name.tar.gz -C dist $$name; \
 		rm -rf dist/$$name; \
 	done
-	cd dist && shasum -a 256 *.tar.gz > checksums.txt
+	cd dist && if command -v sha256sum >/dev/null 2>&1; then sha256sum *.tar.gz; else shasum -a 256 *.tar.gz; fi > checksums.txt
 
 test:
 	go test -race ./...

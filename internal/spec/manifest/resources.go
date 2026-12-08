@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 
 	"github.com/docker/go-units"
@@ -9,6 +10,10 @@ import (
 
 // minMemoryBytes is docker's own floor for a container memory limit.
 const minMemoryBytes = 6 * units.MiB
+
+// minKafkaMemoryBytes keeps the JVM's minimum heap from OOM-killing the
+// container.
+const minKafkaMemoryBytes = 384 * units.MiB
 
 // Minimal docker caps: just enough for a stable local dev instance, not
 // for throughput. Every one can be raised (or lifted with "0") through
@@ -60,7 +65,7 @@ func (r Resources) validate(field string) error {
 		return fmt.Errorf("%s.memory: %q is below docker's 6m minimum", field, r.Memory)
 	}
 	f, err := strconv.ParseFloat(r.CPUs, 64)
-	if err != nil || f < 0 {
+	if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
 		return fmt.Errorf("%s.cpus: %q is not a CPU count such as 0.5 or 2", field, r.CPUs)
 	}
 	return nil
@@ -82,6 +87,9 @@ func (m *Manifest) validateResources() []error {
 		if err := c.res.validate(c.field); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if n := m.Kafka.Resources.MemoryBytes(); n > 0 && n < minKafkaMemoryBytes {
+		errs = append(errs, fmt.Errorf("kafka.resources.memory: %q is below the 384m minimum for the JVM heap", m.Kafka.Resources.Memory))
 	}
 	return errs
 }

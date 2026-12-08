@@ -91,12 +91,9 @@ func (s releaseState) needsRollback() bool {
 
 // recoverRelease repairs a stuck release so the next upgrade can run:
 // a never-working release is removed (the caller then sees it missing and
-// installs afresh), an interrupted upgrade is rolled back.
-func (m *Manager) recoverRelease(ctx context.Context, cfg *action.Configuration, req InstallRequest) error {
-	st, err := inspectRelease(cfg, req.ReleaseName)
-	if err != nil {
-		return err
-	}
+// installs afresh), an interrupted upgrade is rolled back. st is the
+// release state the caller already inspected.
+func (m *Manager) recoverRelease(ctx context.Context, cfg *action.Configuration, req InstallRequest, st releaseState) error {
 	switch {
 	case st.needsReinstall():
 		fmt.Fprintf(m.writer(), "release %s is %s and never worked; removing it before reinstalling\n", req.ReleaseName, st.last.Info.Status)
@@ -107,7 +104,10 @@ func (m *Manager) recoverRelease(ctx context.Context, cfg *action.Configuration,
 		rb.Version = st.lastGood
 		rb.Wait = true
 		rb.Timeout = waitTimeout
-		if err := rb.Run(req.ReleaseName); err != nil {
+		stop := m.heartbeat(fmt.Sprintf("rolling back %s (waiting for resources, up to %s)", req.ReleaseName, waitTimeout))
+		err := rb.Run(req.ReleaseName)
+		stop()
+		if err != nil {
 			return fmt.Errorf("roll back release %s: %w", req.ReleaseName, err)
 		}
 	}
