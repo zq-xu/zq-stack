@@ -13,6 +13,21 @@ type Selector struct {
 	Context    string
 }
 
+// Scope returns the unique state key of the selected cluster: the local
+// kind context, or the kubeconfig/context pair of an external cluster.
+func Scope(m *manifest.Manifest, sel Selector) string {
+	if IsLocalKind(m, sel) {
+		return "kind-" + m.KindCluster.ClusterName
+	}
+	switch {
+	case sel.Kubeconfig != "" && sel.Context != "":
+		return filepath.Clean(sel.Kubeconfig) + "#" + sel.Context
+	case sel.Kubeconfig != "":
+		return filepath.Clean(sel.Kubeconfig)
+	}
+	return sel.Context
+}
+
 // IsLocalKind reports whether the selected cluster is zqstack's own kind
 // cluster: the implicit default, or an explicit --kubeconfig/--context
 // that resolves to it. Anything else counts as external: no gateway

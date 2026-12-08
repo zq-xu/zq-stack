@@ -58,13 +58,12 @@ func (s *Service) nodesStopped(ctx context.Context, nodes []string) (bool, error
 // clusterNodes returns the node containers of the existing cluster; it
 // fails when the cluster does not exist.
 func (s *Service) clusterNodes(ctx context.Context, m *manifest.Manifest) ([]string, error) {
-	name := m.KindCluster.ClusterName
-	ok, err := s.Installed(ctx, m)
+	name, err := s.existingName(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, fmt.Errorf("kind cluster %s not found; run `zqstack kind install` first", name)
+	if name == "" {
+		return nil, fmt.Errorf("kind cluster %s not found; run `zqstack kind install` first", m.KindCluster.ClusterName)
 	}
 	return s.deps.Kind(s.deps.Out).Nodes(ctx, name)
 }

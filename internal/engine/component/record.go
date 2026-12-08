@@ -7,13 +7,14 @@ import (
 
 	"github.com/zq-xu/zq-stack/internal/driver/state"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
+	"github.com/zq-xu/zq-stack/internal/spec/target"
 )
 
 // recordKey identifies one helm release in the state ledger: the release
 // name plus the target kube context, so releases on different clusters
 // never collide and cluster teardown can find its own records.
 func (s *Service) recordKey(m *manifest.Manifest, release string) string {
-	return release + "@" + s.contextName(m)
+	return release + "@" + target.Scope(m, s.deps.Target)
 }
 
 // recordRelease stores one helm release's install record, including the
@@ -28,6 +29,7 @@ func (s *Service) recordRelease(m *manifest.Manifest, release, namespace, chart 
 	meta := map[string]string{
 		"chart":      chart,
 		"context":    s.contextName(m),
+		"scope":      target.Scope(m, s.deps.Target),
 		"kubeconfig": s.kubeconfig(m),
 	}
 	if old, ok, err := st.Get(s.recordKey(m, release)); err == nil && ok && old.Meta[metaOwned] == "true" {

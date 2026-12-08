@@ -116,6 +116,9 @@ func (s *Service) dropHelmRecords(m *manifest.Manifest) error {
 		contexts["kind-"+rec.Meta["clusterName"]] = true
 	}
 	for _, r := range recs {
+		if kc := r.Meta["kubeconfig"]; kc != "" && kc != kubeconfigPath(m) {
+			continue
+		}
 		if r.Kind == "helm" && contexts[r.Meta["context"]] {
 			if err := st.Delete(r.Name); err != nil {
 				return err

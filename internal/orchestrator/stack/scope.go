@@ -65,7 +65,35 @@ func (s *Service) clusterMissing(ctx context.Context, m *manifest.Manifest, u Un
 	if err != nil {
 		return false, err
 	}
-	return !slices.Contains(names, m.KindCluster.ClusterName), nil
+	return !s.hasKindCluster(ctx, m, names), nil
+}
+
+// hasKindCluster reports whether the manifest name or the name recorded
+// at install time (before a rename) is among names.
+func (s *Service) hasKindCluster(_ context.Context, m *manifest.Manifest, names []string) bool {
+	if slices.Contains(names, m.KindCluster.ClusterName) {
+		return true
+	}
+	old := s.oldClusterName(m)
+	return old != "" && slices.Contains(names, old)
+}
+
+// oldClusterName returns the cluster name in the kind state record.
+func (s *Service) oldClusterName(m *manifest.Manifest) string {
+	st, err := s.deps.State(m.DataRoot)
+	if err != nil {
+		return ""
+	}
+	recs, err := st.List()
+	if err != nil {
+		return ""
+	}
+	for _, r := range recs {
+		if r.Name == manifest.SectionKind {
+			return r.Meta["clusterName"]
+		}
+	}
+	return ""
 }
 
 // lookups caches the kind subprocess results within one read-only or
@@ -117,7 +145,7 @@ func (s *Service) recorded(m *manifest.Manifest, u Unit) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	key := u.Name() + "@" + s.deps.Target.Context
+	key := u.Name() + "@" + target.Scope(m, s.deps.Target)
 	for _, r := range recs {
 		if r.Name == key {
 			return true, nil
@@ -265,8 +293,12 @@ func (s *Service) helmRecords(m *manifest.Manifest) (map[string]bool, error) {
 		return nil, err
 	}
 	out := map[string]bool{}
+	ctxs := map[string]bool{"kind-" + m.KindCluster.ClusterName: true}
+	if old := s.oldClusterName(m); old != "" {
+		ctxs["kind-"+old] = true
+	}
 	for _, r := range recs {
-		if r.Kind == "helm" && r.Meta["context"] == "kind-"+m.KindCluster.ClusterName {
+		if r.Kind == "helm" && ctxs[r.Meta["context"]] {
 			name, _, _ := strings.Cut(r.Name, "@")
 			out[name] = true
 		}

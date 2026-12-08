@@ -16,6 +16,9 @@ func (s *Service) Install(ctx context.Context, m *manifest.Manifest) error {
 	if output.DryRun(s.deps.Out, s.deps.DryRun, "install "+s.spec.Name) {
 		return nil
 	}
+	if err := s.dropStaleRelease(ctx, m, false); err != nil {
+		return err
+	}
 	exists, err := s.hasRelease(ctx, m, false)
 	if err != nil {
 		return err

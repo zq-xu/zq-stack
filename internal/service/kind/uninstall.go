@@ -45,13 +45,12 @@ func (s *Service) Uninstall(ctx context.Context, m *manifest.Manifest, purge boo
 
 // Get reports cluster existence, nodes and how to point kubectl at it.
 func (s *Service) Get(ctx context.Context, m *manifest.Manifest, _ bool) error {
-	name := m.KindCluster.ClusterName
-	ok, err := s.Installed(ctx, m)
+	name, err := s.existingName(ctx, m)
 	if err != nil {
 		return err
 	}
-	if !ok {
-		fmt.Fprintf(s.deps.Out, "kind cluster %s: not-found\n", name)
+	if name == "" {
+		fmt.Fprintf(s.deps.Out, "kind cluster %s: not-found\n", m.KindCluster.ClusterName)
 		return nil
 	}
 	nodes, err := s.deps.Kind(s.deps.Out).Nodes(ctx, name)

@@ -9,6 +9,7 @@ import (
 	"github.com/zq-xu/zq-stack/internal/spec/catalog"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
 	"github.com/zq-xu/zq-stack/internal/spec/output"
+	"github.com/zq-xu/zq-stack/internal/spec/target"
 )
 
 // Uninstall removes the helm release; the namespace and its PVCs are kept
@@ -57,9 +58,14 @@ func (s *Service) warnGatewayDependents(m *manifest.Manifest) {
 	if err != nil {
 		return
 	}
+	scope := target.Scope(m, s.deps.Target)
 	var dependents []string
 	for _, r := range recs {
-		if r.Kind != "helm" || r.Meta["context"] != s.contextName(m) {
+		key := r.Meta["scope"]
+		if key == "" {
+			key = r.Meta["context"]
+		}
+		if r.Kind != "helm" || key != scope {
 			continue
 		}
 		if name, _, _ := strings.Cut(r.Name, "@"); name != s.spec.Name {

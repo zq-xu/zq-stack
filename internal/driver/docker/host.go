@@ -93,7 +93,7 @@ func readContextHost(path, name string) string {
 		return ""
 	}
 	if u, err := url.Parse(meta.Endpoints.Docker.Host); err == nil {
-		if u.Scheme != "unix" {
+		if u.Scheme != "" && u.Scheme != "unix" {
 			return meta.Endpoints.Docker.Host // remote endpoint: ssh://, tcp://
 		}
 		if socketExists(u.Path) {

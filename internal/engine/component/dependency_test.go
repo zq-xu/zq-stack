@@ -45,10 +45,10 @@ func TestInstallSkipsDeployedDependencyAndBackfillsRecord(t *testing.T) {
 	if len(f.helm.Updated) != 0 {
 		t.Errorf("Updated = %+v, a healthy dependency must not be upgraded", f.helm.Updated)
 	}
-	if _, ok, _ := f.state.Get("cert-manager@"); !ok {
+	if _, ok, _ := f.state.Get("cert-manager@/etc/kube"); !ok {
 		t.Error("existing dependency was not backfilled into state")
 	}
-	if rec, _, _ := f.state.Get("cert-manager@"); rec.Meta["owned"] == "true" {
+	if rec, _, _ := f.state.Get("cert-manager@/etc/kube"); rec.Meta["owned"] == "true" {
 		t.Error("pre-existing dependency must not be marked owned")
 	}
 }

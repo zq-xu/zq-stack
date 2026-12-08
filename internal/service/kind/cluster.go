@@ -93,29 +93,39 @@ func (s *Service) InCluster() bool { return false }
 // under the name recorded at install time, so a renamed clusterName still
 // leaves the old cluster visible to get and uninstall.
 func (s *Service) Installed(ctx context.Context, m *manifest.Manifest) (bool, error) {
+	name, err := s.existingName(ctx, m)
+	return name != "", err
+}
+
+// existingName returns the name of the existing cluster: the manifest
+// name when listed, else the name recorded at install time when listed,
+// else "".
+func (s *Service) existingName(ctx context.Context, m *manifest.Manifest) (string, error) {
 	names, err := s.deps.Kind(s.deps.Out).List(ctx)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if slices.Contains(names, m.KindCluster.ClusterName) {
-		return true, nil
+		return m.KindCluster.ClusterName, nil
 	}
 	rec, ok, err := s.record(m)
 	if err != nil || !ok {
-		return false, err
+		return "", err
 	}
-	old := rec.Meta["clusterName"]
-	return old != "" && slices.Contains(names, old), nil
+	if old := rec.Meta["clusterName"]; old != "" && slices.Contains(names, old) {
+		return old, nil
+	}
+	return "", nil
 }
 
 // Ready reports whether the cluster exists and every node container is
 // running: kind still lists the nodes of a stopped cluster.
 func (s *Service) Ready(ctx context.Context, m *manifest.Manifest) (bool, error) {
-	ok, err := s.Installed(ctx, m)
-	if err != nil || !ok {
+	name, err := s.existingName(ctx, m)
+	if err != nil || name == "" {
 		return false, err
 	}
-	nodes, err := s.deps.Kind(s.deps.Out).Nodes(ctx, m.KindCluster.ClusterName)
+	nodes, err := s.deps.Kind(s.deps.Out).Nodes(ctx, name)
 	if err != nil || len(nodes) == 0 {
 		return false, err
 	}

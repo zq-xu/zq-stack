@@ -21,7 +21,11 @@ type loginInfo struct {
 // login, when it has them. The password is masked unless showPassword
 // says otherwise.
 func (s *Service) Get(ctx context.Context, m *manifest.Manifest, showPassword bool) error {
-	info, err := s.helm(m).Status(ctx, s.spec.Name, s.namespace(m))
+	ns, err := s.getNamespace(ctx, m)
+	if err != nil {
+		return err
+	}
+	info, err := s.helm(m).Status(ctx, s.spec.Name, ns)
 	if err != nil {
 		return err
 	}
@@ -36,6 +40,28 @@ func (s *Service) Get(ctx context.Context, m *manifest.Manifest, showPassword bo
 	}
 	output.PrintField(out, "login", login.Username+" / "+maskPassword(login.Password, showPassword))
 	return nil
+}
+
+// getNamespace returns the manifest namespace, or the recorded one when
+// the release only exists there (stale after a namespace change).
+func (s *Service) getNamespace(ctx context.Context, m *manifest.Manifest) (string, error) {
+	ns := s.namespace(m)
+	status, err := s.releaseStatusIn(ctx, m, ns)
+	if err != nil || status != "" {
+		return ns, err
+	}
+	st, err := s.deps.State(m.DataRoot)
+	if err != nil {
+		return "", err
+	}
+	rec, ok, err := st.Get(s.recordKey(m, s.spec.Name))
+	if err != nil || !ok || rec.Namespace == "" || rec.Namespace == ns {
+		return ns, err
+	}
+	if status, err := s.releaseStatusIn(ctx, m, rec.Namespace); err != nil || status != "" {
+		return rec.Namespace, err
+	}
+	return ns, nil
 }
 
 // endpoints lists how to reach the component. On a local kind cluster
@@ -124,8 +150,12 @@ func gatewayEndpoints(m *manifest.Manifest) []output.Endpoint {
 // password, not an error.
 func (s *Service) initialLogin(ctx context.Context, m *manifest.Manifest) (loginInfo, bool, error) {
 	if l := s.spec.Login; l != nil {
+		ns, err := s.getNamespace(ctx, m)
+		if err != nil {
+			return loginInfo{}, false, err
+		}
 		kube := s.deps.Kube(s.kubeconfig(m), s.contextName(m))
-		data, err := kube.GetSecret(ctx, s.namespace(m), l.Secret)
+		data, err := kube.GetSecret(ctx, ns, l.Secret)
 		if err != nil {
 			return loginInfo{}, false, err
 		}

@@ -88,8 +88,8 @@ func TestComponentInstallReachesHelm(t *testing.T) {
 	if len(f.helm.Installed) != 1 || f.helm.Installed[0].ReleaseName != "radar" {
 		t.Errorf("Installed = %+v, want radar only on an external cluster", f.helm.Installed)
 	}
-	if _, ok, _ := f.state.Get("radar@prod"); !ok {
-		t.Error("state record radar@prod missing")
+	if _, ok, _ := f.state.Get("radar@/etc/kube#prod"); !ok {
+		t.Error("state record radar@/etc/kube#prod missing")
 	}
 }
 
