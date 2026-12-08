@@ -83,4 +83,4 @@ zq-stack/
 
 1. 把固定版本 chart tgz 放入 `assets/charts/`，并更新其 README 中的版本清单。
 2. 在 `internal/spec/catalog` 增加一条 `Spec`：chart、namespace、依赖、访问入口、`MinimalValues`（每个 workload 设置 requests/limits）。
-3. 无需新增命令代码；`service/component` 的渲染测试会断言所有容器带 limits，必须保持通过。
+3. 无需新增命令代码；`engine/component` 的渲染测试会断言所有容器带 limits，必须保持通过。

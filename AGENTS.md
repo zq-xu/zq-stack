@@ -36,7 +36,7 @@ zq-stack 是个人技术基础设施与工具仓库，当前主体是 Go CLI 工
 | 测试支撑 | `test/testkit` | fake 驱动与 chart 渲染辅助，仅 `*_test.go` 引用 |
 
 - 示例配置：`assets/manifest.yaml`
-- 业务包一律在 `internal/` 下，目录深度封顶 `internal/<layer>/<pkg>`；不得新增 `util`、`common` 之类的包 之类的包
+- 业务包一律在 `internal/` 下，目录深度封顶 `internal/<layer>/<pkg>`；不得新增 `util`、`common` 之类的包
 - 加新 docker 服务：在 `internal/service/<name>` 建包，用 `engine/container.Service` 作底座，导出 `New(Deps)` 与 `Install/Update/Get/Uninstall`，在 `app` 装配并加入 stack 清单；加新 helm 组件：在 `internal/spec/catalog` 加一条 `Spec`（chart/namespace/依赖/访问入口/最小 values），无需新增命令代码
 
 ## 代码规范（AST 强制）

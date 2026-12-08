@@ -116,7 +116,7 @@ cobra RunE ──► Prepare ──► LoadManifest（路径解析 + flag 覆盖
 
 ### 全量命令
 
-`zqstack stack install`、`zqstack stack get`、`zqstack stack update` 与 `zqstack stack uninstall` 不属于任何单个资源，由 `service/stack` 编排。另有 `zqstack stack start` / `stop`：仅限本地栈，指定外部集群（`--kubeconfig` / `--context`）时直接拒绝；`start` 按清单顺序、`stop` 逆序启停已安装的容器与 kind 节点，不删除任何内容，也不应用新配置（配置变更走 `update`）。每个资源实现 `stack.Unit`（`Name`、`InCluster`、`Installed`、`Ready`、`Install`、`Update`、`Uninstall`、`Get`），`app` 按依赖顺序组装有序清单：registry、gitea、redis、kafka、kind，随后是 `catalog.All()` 的 helm 组件（traefik 在前）：traefik、prometheus、grafana、radar、argocd、kargo、keda。`Installed` 表示以任意状态存在（failed 的 helm release、已停止的容器、容器被手动删除后残留的 state 记录），供 `get` 与 `uninstall` 使用；`Ready` 表示健康（release 为 `deployed`、容器为 `running`），供 `install` 判断是否跳过。指定外部集群（`--kubeconfig` / `--context`）时，四个命令只作用于集群内组件：本地 kind、docker 服务、docker 网络与数据根均不会被触碰。
+`zqstack stack install`、`zqstack stack get`、`zqstack stack update` 与 `zqstack stack uninstall` 不属于任何单个资源，由 `orchestrator/stack` 编排。另有 `zqstack stack start` / `stop`：仅限本地栈，指定外部集群（`--kubeconfig` / `--context`）时直接拒绝；`start` 按清单顺序、`stop` 逆序启停已安装的容器与 kind 节点，不删除任何内容，也不应用新配置（配置变更走 `update`）。每个资源实现 `stack.Unit`（`Name`、`InCluster`、`Installed`、`Ready`、`Install`、`Update`、`Uninstall`、`Get`），`app` 按依赖顺序组装有序清单：registry、gitea、redis、kafka、kind，随后是 `catalog.All()` 的 helm 组件（traefik 在前）：traefik、prometheus、grafana、radar、argocd、kargo、keda。`Installed` 表示以任意状态存在（failed 的 helm release、已停止的容器、容器被手动删除后残留的 state 记录），供 `get` 与 `uninstall` 使用；`Ready` 表示健康（release 为 `deployed`、容器为 `running`），供 `install` 判断是否跳过。指定外部集群（`--kubeconfig` / `--context`）时，四个命令只作用于集群内组件：本地 kind、docker 服务、docker 网络与数据根均不会被触碰。
 
 | 命令 | 行为 |
 | --- | --- |
@@ -128,7 +128,7 @@ cobra RunE ──► Prepare ──► LoadManifest（路径解析 + flag 覆盖
 
 `Unit.Install` / `Unit.Uninstall` 就是单个资源的 `install` / `uninstall` 实现，因此全量命令与逐个命令行为一致。`get` 的输出由 `output.PrintEndpoints` / `PrintField` 统一格式：`frontend`（浏览器）与 `backend`（程序，含 docker 网络内的 `<容器名>:<端口>` 或集群内 Service DNS）。
 
-`init` 绕过 `LoadManifest`，因此新机器上无 manifest 也能运行。它经 `service/stack` 的 `Init` 把内嵌的 `assets.DefaultManifest` 写入 `<dataRoot>/manifest.yaml`，已有文件一律不覆盖。
+`init` 绕过 `LoadManifest`，因此新机器上无 manifest 也能运行。它经 `orchestrator/stack` 的 `Init` 把内嵌的 `assets.DefaultManifest` 写入 `<dataRoot>/manifest.yaml`，已有文件一律不覆盖。
 
 `doctor` 是只读的环境体检：检查 docker 守护进程可达（真实 Ping，而不是仅构造客户端）、`kind` 与 `kubectl` 是否在 `PATH`、数据根是否可写、manifest 将发布的宿主机端口是否空闲；检查范围是 manifest 声明的服务与 `state.json` 中已安装的服务（未声明任何服务时检查全部默认环境），既未声明也未安装的服务其默认端口不在范围内；用单组件命令手动装的服务因此也会被检查。docker、kind、数据根、端口冲突任一失败则返回错误，kubectl 缺失只提示。
 
@@ -142,7 +142,7 @@ cobra RunE ──► Prepare ──► LoadManifest（路径解析 + flag 覆盖
 
 doctor 只给出建议，不改写 manifest，也不在 install 时静默换端口：端口会被写进 containerd 镜像重定向、gitea 克隆地址、网关 URL 等多处，`manifest.yaml` 必须保持为唯一的事实来源。
 
-占用探测需要两步（`runtime/probe.Occupied`）：先尝试绑定，`EADDRINUSE` 或 `EACCES` 视为占用；绑定成功再尝试连接。后一步用于弥补 macOS 的行为差异：监听 `0.0.0.0` 且设置了 `SO_REUSEADDR` 的进程不会阻止同一端口上的 `127.0.0.1` 绑定。绑定失败但不属于这两种错误（如宿主机没有 IPv6 回环）不代表端口被占用，按空闲处理。
+占用探测需要两步（`driver/probe.Occupied`）：先尝试绑定，`EADDRINUSE` 或 `EACCES` 视为占用；绑定成功再尝试连接。后一步用于弥补 macOS 的行为差异：监听 `0.0.0.0` 且设置了 `SO_REUSEADDR` 的进程不会阻止同一端口上的 `127.0.0.1` 绑定。绑定失败但不属于这两种错误（如宿主机没有 IPv6 回环）不代表端口被占用，按空闲处理。
 
 ## 4. 核心机制
 
@@ -172,7 +172,7 @@ Validate()                 apiVersion/kind、端口范围、地址:端口/协议
 每个 service 在自己的包内定义最小窄接口，并通过 `Deps` 显式注入，不传聚合全量驱动的上帝对象：
 
 ```go
-// internal/service/container
+// internal/engine/container
 type Deps struct {
     Docker func() (Docker, error)                       // 打开 docker 客户端
     State  func(dataRoot string) (StateStore, error)    // 打开安装记录
@@ -258,7 +258,7 @@ kind 的 `pv-data/` 同样默认保留，但集群重建后 provisioner 按新 P
 
 ### 4.5 docker 服务的部署流程
 
-gitea、registry、redis、kafka 的 install / update / uninstall 共用 `internal/service/container` 中的执行器，服务包只提供 `container.Spec`（容器规格、数据目录、`After` / `AfterUninstall` 钩子等）。
+gitea、registry、redis、kafka 的 install / update / uninstall 共用 `internal/engine/container` 中的执行器，服务包只提供 `container.Spec`（容器规格、数据目录、`After` / `AfterUninstall` 钩子等）。
 
 install 的步骤：
 
@@ -453,11 +453,11 @@ install / update 在部署主组件之前逐个检查依赖：
 | --- | --- | --- |
 | service | `test/testkit` fake（录制 Docker / kind / Helm / kube / state 调用），经 `Deps` 注入 | install / update / uninstall 全编排：回滚、purge 分支、dry-run、依赖安装顺序、update 不重复拉镜像 |
 | cmdkit | 真实 flag 组装 | manifest 管线、`NewLifecycleCommand`、DryRun |
-| runtime/helm | 内存 storage + fake kube client（helm 官方测试同款 fixture） | install / update / uninstall、purge 守卫、update 回退 install |
-| runtime/kind | 注入命令执行器，捕获参数与渲染出的 kind 配置 | 参数拼装、registry 重定向渲染、拓扑指纹、删除缺失集群不报错 |
-| runtime/docker | 纯函数与探针单测 | 端口绑定、restartPolicy、spec 校验、socket 发现、就绪探测 |
+| driver/helm | 内存 storage + fake kube client（helm 官方测试同款 fixture） | install / update / uninstall、purge 守卫、update 回退 install |
+| driver/kind | 注入命令执行器，捕获参数与渲染出的 kind 配置 | 参数拼装、registry 重定向渲染、拓扑指纹、删除缺失集群不报错 |
+| driver/docker | 纯函数与探针单测 | 端口绑定、restartPolicy、spec 校验、socket 发现、就绪探测 |
 | doctor 端口检查 | 注入 `Deps.PortInUse` 与 fake docker | 已安装但未声明的服务纳入检查、外来占用给出建议、manifest 已声明端口被跳过、运行中的 zqstack 容器视为正常、已停止的容器不能解释占用、无空闲端口 |
-| manifest / state / persist / runtime/probe | 纯单元测试 | 默认值、校验、原子写、文件锁、危险路径拒绝；真实监听器验证占用探测（含通配地址监听） |
+| manifest / state / persist / driver/probe | 纯单元测试 | 默认值、校验、原子写、文件锁、危险路径拒绝；真实监听器验证占用探测（含通配地址监听） |
 
 命令树形态（资源 × 动词齐全、`--purge` 存在）由 `test/commands_test.go` 的树形测试覆盖，纯装配壳不重复单测。覆盖率原则：主流程必须能不碰守护进程测通；SDK 薄封装层允许只测纯函数部分。
 
@@ -477,7 +477,7 @@ install / update 在部署主组件之前逐个检查依赖：
 1. `assets/charts/`：放入钉版 tgz，更新其 README 清单；
 2. `internal/spec/manifest/defaults.go`：补充默认 namespace；
 3. `internal/spec/catalog/specs.go`：注册 `Spec`（chart、namespace、依赖、访问入口、`MinimalValues`），无需新增 cmd 代码；
-4. 确保 `internal/service/component/render_test.go` 通过：它离线渲染 chart，并断言所有容器带 limits；
+4. 确保 `internal/engine/component/render_test.go` 通过：它离线渲染 chart，并断言所有容器带 limits；
 5. 有 UI 就在 `Spec` 中声明 `catalog.Gateway()` 依赖与 `IngressValues`；有其他前置依赖就写进 `Dependencies`，安装顺序自动处理。
 
 **新增动词**：所有资源统一暴露 `Install` / `Update` / `Get` / `Uninstall`，与 CLI 子命令 1:1；新增动词需先扩展 `cmdkit.Lifecycle` 与 `NewLifecycleCommand`，逻辑放在 service 内，经 `Deps` 注入驱动。

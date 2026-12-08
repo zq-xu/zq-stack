@@ -116,7 +116,7 @@ cobra RunE ──► Prepare ──► LoadManifest (path resolution + flag over
 
 ### Whole-stack commands
 
-`zqstack stack install`, `zqstack stack get`, `zqstack stack update` and `zqstack stack uninstall` belong to no single resource; `service/stack` orchestrates them. `zqstack stack start` / `stop` are local-stack only: an external cluster (`--kubeconfig` / `--context`) is refused outright; `start` runs in catalog order and `stop` in reverse over installed containers and kind nodes, removing nothing and applying no new configuration (config changes go through `update`). Every resource implements `stack.Unit` (`Name`, `InCluster`, `Installed`, `Ready`, `Install`, `Update`, `Uninstall`, `Get`), and `app` assembles them in dependency order: registry, gitea, redis, kafka, kind, followed by the helm components from `catalog.All()` (traefik first): traefik, prometheus, grafana, radar, argocd, kargo, keda. `Installed` means present in any state (a failed helm release, a stopped container, a state record whose container was removed by hand) and drives `get` and `uninstall`; `Ready` means healthy (release `deployed`, containers `running`) and drives `install`'s skip decision. Against an external cluster (`--kubeconfig` / `--context`) all four commands only see in-cluster components: the local kind cluster, docker services, the docker network and the data root are never touched.
+`zqstack stack install`, `zqstack stack get`, `zqstack stack update` and `zqstack stack uninstall` belong to no single resource; `orchestrator/stack` orchestrates them. `zqstack stack start` / `stop` are local-stack only: an external cluster (`--kubeconfig` / `--context`) is refused outright; `start` runs in catalog order and `stop` in reverse over installed containers and kind nodes, removing nothing and applying no new configuration (config changes go through `update`). Every resource implements `stack.Unit` (`Name`, `InCluster`, `Installed`, `Ready`, `Install`, `Update`, `Uninstall`, `Get`), and `app` assembles them in dependency order: registry, gitea, redis, kafka, kind, followed by the helm components from `catalog.All()` (traefik first): traefik, prometheus, grafana, radar, argocd, kargo, keda. `Installed` means present in any state (a failed helm release, a stopped container, a state record whose container was removed by hand) and drives `get` and `uninstall`; `Ready` means healthy (release `deployed`, containers `running`) and drives `install`'s skip decision. Against an external cluster (`--kubeconfig` / `--context`) all four commands only see in-cluster components: the local kind cluster, docker services, the docker network and the data root are never touched.
 
 | Command | Behavior |
 | --- | --- |
@@ -128,7 +128,7 @@ cobra RunE ──► Prepare ──► LoadManifest (path resolution + flag over
 
 `Unit.Install` / `Unit.Uninstall` are the same implementations as the single-resource `install` / `uninstall`, so the whole-stack and per-service commands behave alike. `get` output shares one layout through `output.PrintEndpoints` / `PrintField`: `frontend` (browser) and `backend` (programs, including the in-network `<container>:<port>` or the in-cluster Service DNS).
 
-`init` bypasses `LoadManifest`, so it works on a fresh machine with no manifest. Through `Init` in `service/stack` it writes the embedded `assets.DefaultManifest` to `<dataRoot>/manifest.yaml` and never overwrites an existing file.
+`init` bypasses `LoadManifest`, so it works on a fresh machine with no manifest. Through `Init` in `orchestrator/stack` it writes the embedded `assets.DefaultManifest` to `<dataRoot>/manifest.yaml` and never overwrites an existing file.
 
 `doctor` is a read-only environment check: it pings the docker daemon (building a client proves nothing), looks up `kind` and `kubectl` on `PATH`, verifies the data root is writable, and checks that the host ports the manifest would publish are free. The scope is the services the manifest declares plus those recorded as installed in `state.json` (the whole default environment when the manifest declares none); a service that is neither declared nor installed has its default ports out of scope, while one installed by hand with a single-resource command is still checked. A failure of docker, kind, the data root or a port check returns an error; a missing kubectl is only reported.
 
@@ -142,7 +142,7 @@ Port check policy:
 
 Doctor only suggests; it neither rewrites the manifest nor silently changes ports at install time. A port ends up in the containerd registry redirect, gitea clone URLs, gateway URLs and more, so `manifest.yaml` has to remain the single source of truth.
 
-Occupancy detection takes two steps (`runtime/probe.Occupied`): try to bind, where `EADDRINUSE` or `EACCES` means occupied; if the bind succeeds, try to connect. The second step covers a macOS quirk: a process listening on `0.0.0.0` with `SO_REUSEADDR` does not stop a bind to `127.0.0.1` on the same port. Any other bind failure (say, no IPv6 loopback on the host) says nothing about the port and counts as free.
+Occupancy detection takes two steps (`driver/probe.Occupied`): try to bind, where `EADDRINUSE` or `EACCES` means occupied; if the bind succeeds, try to connect. The second step covers a macOS quirk: a process listening on `0.0.0.0` with `SO_REUSEADDR` does not stop a bind to `127.0.0.1` on the same port. Any other bind failure (say, no IPv6 loopback on the host) says nothing about the port and counts as free.
 
 ## 4. Core mechanisms
 
@@ -175,7 +175,7 @@ Defaults live in `internal/spec/manifest/defaults.go`, including pinned images a
 Each service defines minimal narrow interfaces in its own package and receives them explicitly through `Deps`, never an aggregate god object:
 
 ```go
-// internal/service/container
+// internal/engine/container
 type Deps struct {
     Docker func() (Docker, error)                       // open a docker client
     State  func(dataRoot string) (StateStore, error)    // open the install records
@@ -261,7 +261,7 @@ The kind `pv-data/` directory is also kept by default, but after a cluster recre
 
 ### 4.5 Deploying docker services
 
-The install / update / uninstall of gitea, registry, redis and kafka share the executors in `internal/service/container`; a service package only supplies a `container.Spec` (container specs, data directory, `After` / `AfterUninstall` hooks, and so on).
+The install / update / uninstall of gitea, registry, redis and kafka share the executors in `internal/engine/container`; a service package only supplies a `container.Spec` (container specs, data directory, `After` / `AfterUninstall` hooks, and so on).
 
 Install steps:
 
@@ -456,11 +456,11 @@ The injection seams from [4.2](#42-dependency-injection) make each layer testabl
 | --- | --- | --- |
 | Services | `test/testkit` fakes (recording Docker / kind / Helm / kube / state calls), injected through `Deps` | Full install / update / uninstall orchestration: rollback, purge branches, dry-run, dependency order, update not pulling images twice |
 | cmdkit | Real flag assembly | Manifest pipeline, `NewLifecycleCommand`, DryRun |
-| runtime/helm | In-memory storage + fake kube client (the fixture Helm's own tests use) | install / update / uninstall, purge guard, update falling back to install |
-| runtime/kind | Injected command runner capturing arguments and the rendered kind config | Argument assembly, registry redirect rendering, topology fingerprint, deleting a missing cluster is not an error |
-| runtime/docker | Pure-function and probe tests | Port binding, restartPolicy, spec validation, socket discovery, readiness probes |
+| driver/helm | In-memory storage + fake kube client (the fixture Helm's own tests use) | install / update / uninstall, purge guard, update falling back to install |
+| driver/kind | Injected command runner capturing arguments and the rendered kind config | Argument assembly, registry redirect rendering, topology fingerprint, deleting a missing cluster is not an error |
+| driver/docker | Pure-function and probe tests | Port binding, restartPolicy, spec validation, socket discovery, readiness probes |
 | doctor port check | Injected `Deps.PortInUse` and fake docker | Installed-but-undeclared service checked, suggestion for a foreign holder, manifest-declared ports skipped, running zqstack container accepted, stopped container not explaining a busy port, no free port nearby |
-| manifest / state / persist / runtime/probe | Plain unit tests | Defaults, validation, atomic writes, file lock, dangerous-path refusal; real listeners for occupancy probing (including a wildcard listener) |
+| manifest / state / persist / driver/probe | Plain unit tests | Defaults, validation, atomic writes, file lock, dangerous-path refusal; real listeners for occupancy probing (including a wildcard listener) |
 
 The shape of the command tree (every resource × verb present, `--purge` defined) is covered by the tree tests in `test/commands_test.go`; pure assembly shells are not tested again. The coverage principle: the main flow must be testable without touching a daemon, while thin SDK wrappers may be tested only for their pure-function parts.
 
@@ -480,7 +480,7 @@ The full rules are in [AGENTS.md](../../AGENTS.md); below is the shortest path.
 1. `assets/charts/`: add the pinned tgz and update its README inventory.
 2. `internal/spec/manifest/defaults.go`: add the default namespace.
 3. `internal/spec/catalog/specs.go`: register a `Spec` (chart, namespace, dependencies, access entry, `MinimalValues`); no cmd code is needed.
-4. Make sure `internal/service/component/render_test.go` passes: it renders the chart offline and asserts that every container carries limits.
+4. Make sure `internal/engine/component/render_test.go` passes: it renders the chart offline and asserts that every container carries limits.
 5. If it has a UI, declare the `catalog.Gateway()` dependency and `IngressValues` in the `Spec`; other prerequisites go in `Dependencies`, and install order is handled for you.
 
 **Add a verb**: every resource exposes `Install` / `Update` / `Get` / `Uninstall`, 1:1 with the CLI subcommands. A new verb first extends `cmdkit.Lifecycle` and `NewLifecycleCommand`; the logic lives in the services and reaches drivers through `Deps`.
