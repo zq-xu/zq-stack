@@ -23,5 +23,5 @@ Conventions:
 - One chart archive per component, version in the file name.
 - Adding/upgrading a chart = pull the new tgz, remove the old one, and
   update `Chart` in the matching `catalog.Spec` in
-  `internal/catalog/specs.go`.
+  `internal/spec/catalog/specs.go`.
 - Take the latest stable version when adding a chart.

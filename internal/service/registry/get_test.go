@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zq-xu/zq-stack/internal/manifest"
-	"github.com/zq-xu/zq-stack/internal/service/container"
+	"github.com/zq-xu/zq-stack/internal/engine/container"
+	"github.com/zq-xu/zq-stack/internal/spec/manifest"
 	"github.com/zq-xu/zq-stack/internal/testkit"
 )
 

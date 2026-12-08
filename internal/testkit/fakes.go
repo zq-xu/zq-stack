@@ -9,11 +9,11 @@ import (
 	"io"
 	"time"
 
-	"github.com/zq-xu/zq-stack/internal/manifest"
-	"github.com/zq-xu/zq-stack/internal/runtime/docker"
-	"github.com/zq-xu/zq-stack/internal/runtime/helm"
-	"github.com/zq-xu/zq-stack/internal/runtime/kind"
-	"github.com/zq-xu/zq-stack/internal/runtime/state"
+	"github.com/zq-xu/zq-stack/internal/driver/docker"
+	"github.com/zq-xu/zq-stack/internal/driver/helm"
+	"github.com/zq-xu/zq-stack/internal/driver/kind"
+	"github.com/zq-xu/zq-stack/internal/driver/state"
+	"github.com/zq-xu/zq-stack/internal/spec/manifest"
 )
 
 // FakeDocker is a recording docker driver.

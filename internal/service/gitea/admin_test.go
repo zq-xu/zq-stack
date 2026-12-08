@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zq-xu/zq-stack/internal/service/container"
+	"github.com/zq-xu/zq-stack/internal/engine/container"
 	"github.com/zq-xu/zq-stack/internal/testkit"
 )
 

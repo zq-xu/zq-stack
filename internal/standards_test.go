@@ -134,62 +134,45 @@ func TestFunctionSizeAndSignatureLimits(t *testing.T) {
 	}
 }
 
-// layer ranks: an import must point to a strictly lower rank, apart from
-// the few documented exceptions in allowedSameRank.
-const (
-	rankStatic  = 0 // manifest, catalog, output, assets, manifests
-	rankRuntime = 1
-	rankService = 2 // service/*, cmdkit
-	rankCmd     = 3
-	rankApp     = 4
-	rankMain    = 5
-	rankNone    = -1
-)
+// rankByPrefix assigns each package a layer; an import must point to a
+// strictly lower rank. Entries match by exact directory or "dir/" prefix.
+var rankByPrefix = map[string]int{
+	"assets": 0, "manifests": 0, "internal/spec/catalog": 0, "internal/spec/output": 0,
+	"internal/spec/manifest": 1,
+	"internal/spec/target":   2,
+	"internal/driver/docker": 3, "internal/driver/helm": 3, "internal/driver/kube": 3,
+	"internal/driver/probe": 3, "internal/driver/persist": 3, "internal/driver/state": 3,
+	"internal/driver/kind":      4, // built on docker socket discovery, so above rank 3
+	"internal/engine/container": 5,
+	"internal/engine/component": 5,
+	"internal/service":          6,
+	"internal/orchestrator":     7,
+	"cmd/zqstack/cmdkit":        8,
+	"cmd/zqstack/cmd":           9,
+	"cmd/zqstack/app":           10,
+	"cmd/zqstack":               11,
+}
+
+const rankNone = -1
 
 // rankOf maps a module-relative package directory to its layer.
 func rankOf(dir string) int {
-	switch {
-	case dir == "cmd/zqstack":
-		return rankMain
-	case dir == "cmd/zqstack/app":
-		return rankApp
-	case dir == "cmd/zqstack/cmd":
-		return rankCmd
-	case strings.HasPrefix(dir, "internal/service/"), dir == "internal/cmdkit":
-		return rankService
-	case strings.HasPrefix(dir, "internal/runtime/"):
-		return rankRuntime
-	case dir == "internal/manifest", dir == "internal/catalog", dir == "internal/output", dir == "assets", dir == "manifests":
-		return rankStatic
+	best, rank := "", rankNone
+	for prefix, r := range rankByPrefix {
+		if (dir == prefix || strings.HasPrefix(dir, prefix+"/")) && len(prefix) > len(best) {
+			best, rank = prefix, r
+		}
 	}
-	return rankNone
+	return rank
 }
 
-// allowedSameRank lists the only imports that may stay on one layer.
-var allowedSameRank = map[string]string{
-	"internal/manifest":     "internal/catalog",
-	"internal/runtime/kind": "internal/runtime/docker",
-}
-
-// importAllowed applies the DAG rule to one module-internal import.
+// importAllowed applies the strict one-way DAG rule to one module-internal import.
 func importAllowed(from, to string) bool {
-	if from == "internal/testkit" {
-		return true
-	}
-	if to == "internal/testkit" {
-		return true // gated separately: tests only
+	if from == "internal/testkit" || to == "internal/testkit" {
+		return true // testkit is gated separately: tests only
 	}
 	rf, rt := rankOf(from), rankOf(to)
-	if rf == rankNone || rt == rankNone {
-		return false
-	}
-	if rt < rf && !(rf == rankService && rt == rankService) {
-		return true
-	}
-	if allowedSameRank[from] == to {
-		return true
-	}
-	return strings.HasPrefix(from, "internal/service/") && to == "internal/service/container"
+	return rf != rankNone && rt != rankNone && rt < rf
 }
 
 // importViolations checks one file's imports against the layering rules.
@@ -214,15 +197,12 @@ func importProblems(f goFile, path string) []string {
 		if to == "internal/testkit" && !f.test {
 			out = append(out, f.rel+": testkit may only be imported from _test.go files")
 		}
-		if to == "internal/cmdkit" && !strings.HasPrefix(f.dir, "cmd/") {
-			out = append(out, f.rel+": cmdkit may only be imported below cmd/")
-		}
 		if !importAllowed(f.dir, to) {
 			out = append(out, f.rel+": layering violation: "+f.dir+" must not import "+to)
 		}
 	case strings.HasPrefix(path, "github.com/spf13/"):
-		if !strings.HasPrefix(f.dir, "cmd/") && f.dir != "internal/cmdkit" {
-			out = append(out, f.rel+": cobra/pflag is limited to cmd/ and internal/cmdkit")
+		if !strings.HasPrefix(f.dir, "cmd/") {
+			out = append(out, f.rel+": cobra/pflag is limited to cmd/")
 		}
 	}
 	return out
@@ -243,7 +223,7 @@ var bannedPackageNames = map[string]bool{
 
 // publicDirs are the only package directories allowed outside internal/.
 var publicDirs = map[string]bool{
-	"cmd/zqstack": true, "cmd/zqstack/app": true, "cmd/zqstack/cmd": true, "assets": true, "manifests": true,
+	"cmd/zqstack": true, "cmd/zqstack/cmdkit": true, "cmd/zqstack/app": true, "cmd/zqstack/cmd": true, "assets": true, "manifests": true,
 }
 
 func TestPackageLayout(t *testing.T) {

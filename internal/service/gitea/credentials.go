@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/zq-xu/zq-stack/internal/manifest"
-	"github.com/zq-xu/zq-stack/internal/runtime/persist"
+	"github.com/zq-xu/zq-stack/internal/driver/persist"
+	"github.com/zq-xu/zq-stack/internal/spec/manifest"
 )
 
 // adminCredentials is the generated gitea admin login plus the secret

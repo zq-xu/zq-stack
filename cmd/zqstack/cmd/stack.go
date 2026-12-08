@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"github.com/spf13/cobra"
-	"github.com/zq-xu/zq-stack/internal/cmdkit"
+	"github.com/zq-xu/zq-stack/cmd/zqstack/cmdkit"
 )
 
 // NewStackCommand builds the "stack" resource group.

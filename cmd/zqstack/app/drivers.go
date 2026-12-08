@@ -4,17 +4,17 @@ import (
 	"io"
 	"os/exec"
 
-	"github.com/zq-xu/zq-stack/internal/runtime/docker"
-	"github.com/zq-xu/zq-stack/internal/runtime/helm"
-	"github.com/zq-xu/zq-stack/internal/runtime/kind"
-	"github.com/zq-xu/zq-stack/internal/runtime/kube"
-	"github.com/zq-xu/zq-stack/internal/runtime/probe"
-	"github.com/zq-xu/zq-stack/internal/runtime/state"
-	"github.com/zq-xu/zq-stack/internal/service/cluster"
-	"github.com/zq-xu/zq-stack/internal/service/component"
-	"github.com/zq-xu/zq-stack/internal/service/doctor"
+	"github.com/zq-xu/zq-stack/internal/driver/docker"
+	"github.com/zq-xu/zq-stack/internal/driver/helm"
+	"github.com/zq-xu/zq-stack/internal/driver/kind"
+	"github.com/zq-xu/zq-stack/internal/driver/kube"
+	"github.com/zq-xu/zq-stack/internal/driver/probe"
+	"github.com/zq-xu/zq-stack/internal/driver/state"
+	"github.com/zq-xu/zq-stack/internal/engine/component"
+	"github.com/zq-xu/zq-stack/internal/orchestrator/doctor"
+	"github.com/zq-xu/zq-stack/internal/orchestrator/stack"
 	"github.com/zq-xu/zq-stack/internal/service/gitea"
-	"github.com/zq-xu/zq-stack/internal/service/stack"
+	cluster "github.com/zq-xu/zq-stack/internal/service/kind"
 )
 
 // DockerAPI is the union of the narrow container surfaces the services

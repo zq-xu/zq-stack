@@ -69,7 +69,7 @@ Four layers with strictly one-way dependencies, enforced by the AST checks in `i
 └──────────────────────────────┬─────────────────────────────────┘
                                ▼
 ┌────────────────────────────────────────────────────────────────┐
-│  Driver base  internal/runtime/                                 │
+│  Driver base  internal/driver/                                 │
 │  docker · helm · kind · kube · persist · probe · state · target │
 │  Static and format: internal/{manifest,catalog,output},         │
 │  assets, manifests                                              │
@@ -179,7 +179,7 @@ Validate()                 apiVersion/kind, port ranges, address:port/protocol c
                            control-plane count, port-mapping fields
 ```
 
-Defaults live in `internal/manifest/defaults.go`, including pinned images and default component namespaces; changing a default touches that one file.
+Defaults live in `internal/spec/manifest/defaults.go`, including pinned images and default component namespaces; changing a default touches that one file.
 
 ### 4.2 Dependency injection
 
@@ -299,7 +299,7 @@ The docker client resolves the daemon address the standard way. When neither `DO
 
 **Declarations**: loading also records which sections the manifest file itself names (`Manifest.Declared`). `ApplyDefaults` fills every section, and the filled structs cannot tell intent apart, so the declaration set is read from the raw document right after decoding. An empty value (`redis: {}`) still declares; declaring `kindCluster` or any `k8s` component implies the local kind cluster.
 
-**Docker caps**: `resources` on `gitea` / `redis` / `kafka` and `resources` plus `uiResources` on `registry` default to the minimal values in `internal/manifest/resources.go`. They are validated at load time (parseable, at least docker's 6m floor) and travel through `ContainerSpec.MemoryBytes` / `NanoCPUs` into `HostConfig.Resources`. The memory cap also sets `MemorySwap`, so a container cannot spill into swap past its limit; `"0"` means unlimited. The kafka JVM heap is derived from the memory cap (half, at least 128m); a fixed heap could exceed the container limit and get OOM-killed.
+**Docker caps**: `resources` on `gitea` / `redis` / `kafka` and `resources` plus `uiResources` on `registry` default to the minimal values in `internal/spec/manifest/resources.go`. They are validated at load time (parseable, at least docker's 6m floor) and travel through `ContainerSpec.MemoryBytes` / `NanoCPUs` into `HostConfig.Resources`. The memory cap also sets `MemorySwap`, so a container cannot spill into swap past its limit; `"0"` means unlimited. The kafka JVM heap is derived from the memory cap (half, at least 128m); a fixed heap could exceed the container limit and get OOM-killed.
 
 **In-cluster caps**: each `catalog.Spec` may carry `MinimalValues`: requests/limits for every workload of that chart, plus switching off optional parts such as argocd's dex and notifications and prometheus' alertmanager and pushgateway. Values merge in a fixed order, user `values` > component extension (e.g. kargo credentials) > `BaseValues` > `IngressValues` (gateway routes, local kind only) > `MinimalValues`, merged by `component.MergeValues`; on a key clash the earlier source wins. Each component's `render_test.go` renders the chart offline and asserts that every container (init containers included) has cpu and memory limits, so a chart upgrade that adds a workload fails the test.
 
@@ -451,8 +451,8 @@ Everything that affects reproducibility is pinned in two places:
 
 | Carrier | Location | Examples |
 | --- | --- | --- |
-| docker images | `internal/manifest/defaults.go` | `gitea/gitea:28.4.0`, `apache/kafka:4.4.0`, `redis:8.12.0-alpine` |
-| kind node image | `internal/manifest/defaults.go` | `kindest/node:v1.37.0`, independent of the kind CLI version |
+| docker images | `internal/spec/manifest/defaults.go` | `gitea/gitea:28.4.0`, `apache/kafka:4.4.0`, `redis:8.12.0-alpine` |
+| kind node image | `internal/spec/manifest/defaults.go` | `kindest/node:v1.37.0`, independent of the kind CLI version |
 | helm charts | `assets/charts/*.tgz` | `radar-1.21.5.tgz`, `kargo-1.12.7.tgz` |
 
 - `TestDefaultImagesArePinned` guards against floating tags (`latest`, `stable`, ...).
@@ -481,7 +481,7 @@ The full rules are in [AGENTS.md](../../AGENTS.md); below is the shortest path.
 
 **Add a docker service** (say `minio`):
 
-1. `internal/manifest/`: add the schema and defaults (pin the image; defaults go in `defaults.go`).
+1. `internal/spec/manifest/`: add the schema and defaults (pin the image; defaults go in `defaults.go`).
 2. `internal/service/minio/`: describe the containers and data directory with a `container.Spec`, build on `container.New(spec, deps)`, and export `New(Deps)` plus `Install` / `Update` / `Get` / `Uninstall`.
 3. `cmd/zqstack/cmd/minio.go`: declare the command with `cmdkit.NewLifecycleCommand`; `cmd/zqstack/app` assembles the service and adds it to the ordered `Unit` list of stack.
 4. Tests: a spec test plus a fake-driven flow test (see `internal/service/gitea`).
@@ -489,8 +489,8 @@ The full rules are in [AGENTS.md](../../AGENTS.md); below is the shortest path.
 **Add a helm component** (say `loki`):
 
 1. `assets/charts/`: add the pinned tgz and update its README inventory.
-2. `internal/manifest/defaults.go`: add the default namespace.
-3. `internal/catalog/specs.go`: register a `Spec` (chart, namespace, dependencies, access entry, `MinimalValues`); no cmd code is needed.
+2. `internal/spec/manifest/defaults.go`: add the default namespace.
+3. `internal/spec/catalog/specs.go`: register a `Spec` (chart, namespace, dependencies, access entry, `MinimalValues`); no cmd code is needed.
 4. Make sure `internal/service/component/render_test.go` passes: it renders the chart offline and asserts that every container carries limits.
 5. If it has a UI, declare the `catalog.Gateway()` dependency and `IngressValues` in the `Spec`; other prerequisites go in `Dependencies`, and install order is handled for you.
 

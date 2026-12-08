@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zq-xu/zq-stack/internal/service/component"
+	"github.com/zq-xu/zq-stack/internal/engine/component"
 	"github.com/zq-xu/zq-stack/internal/testkit"
 )
 

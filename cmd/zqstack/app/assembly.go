@@ -3,18 +3,18 @@ package app
 import (
 	"io"
 
-	"github.com/zq-xu/zq-stack/internal/catalog"
-	"github.com/zq-xu/zq-stack/internal/cmdkit"
-	"github.com/zq-xu/zq-stack/internal/runtime/target"
-	"github.com/zq-xu/zq-stack/internal/service/cluster"
-	"github.com/zq-xu/zq-stack/internal/service/component"
-	"github.com/zq-xu/zq-stack/internal/service/container"
-	"github.com/zq-xu/zq-stack/internal/service/doctor"
+	"github.com/zq-xu/zq-stack/cmd/zqstack/cmdkit"
+	"github.com/zq-xu/zq-stack/internal/engine/component"
+	"github.com/zq-xu/zq-stack/internal/engine/container"
+	"github.com/zq-xu/zq-stack/internal/orchestrator/doctor"
+	"github.com/zq-xu/zq-stack/internal/orchestrator/stack"
 	"github.com/zq-xu/zq-stack/internal/service/gitea"
 	"github.com/zq-xu/zq-stack/internal/service/kafka"
+	cluster "github.com/zq-xu/zq-stack/internal/service/kind"
 	"github.com/zq-xu/zq-stack/internal/service/redis"
 	"github.com/zq-xu/zq-stack/internal/service/registry"
-	"github.com/zq-xu/zq-stack/internal/service/stack"
+	"github.com/zq-xu/zq-stack/internal/spec/catalog"
+	"github.com/zq-xu/zq-stack/internal/spec/target"
 )
 
 // assembly builds the services of one command run from the drivers and

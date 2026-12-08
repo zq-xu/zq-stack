@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/zq-xu/zq-stack/cmd/zqstack/app"
-	"github.com/zq-xu/zq-stack/internal/catalog"
-	"github.com/zq-xu/zq-stack/internal/service/component"
+	"github.com/zq-xu/zq-stack/internal/engine/component"
+	"github.com/zq-xu/zq-stack/internal/spec/catalog"
 )
 
 // commandFiles lists the <name>.go files of the command package.

@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/zq-xu/zq-stack/internal/manifest"
-	"github.com/zq-xu/zq-stack/internal/output"
-	"github.com/zq-xu/zq-stack/internal/runtime/docker"
-	"github.com/zq-xu/zq-stack/internal/runtime/persist"
-	"github.com/zq-xu/zq-stack/internal/service/container"
+	"github.com/zq-xu/zq-stack/internal/driver/docker"
+	"github.com/zq-xu/zq-stack/internal/driver/persist"
+	"github.com/zq-xu/zq-stack/internal/engine/container"
+	"github.com/zq-xu/zq-stack/internal/spec/manifest"
+	"github.com/zq-xu/zq-stack/internal/spec/output"
 )
 
 const serviceName = "registry"

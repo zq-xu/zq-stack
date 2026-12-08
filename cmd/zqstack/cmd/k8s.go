@@ -2,9 +2,9 @@ package cmd
 
 import (
 	"github.com/spf13/cobra"
-	"github.com/zq-xu/zq-stack/internal/catalog"
-	"github.com/zq-xu/zq-stack/internal/cmdkit"
-	"github.com/zq-xu/zq-stack/internal/service/component"
+	"github.com/zq-xu/zq-stack/cmd/zqstack/cmdkit"
+	"github.com/zq-xu/zq-stack/internal/engine/component"
+	"github.com/zq-xu/zq-stack/internal/spec/catalog"
 )
 
 // NewK8sCommand builds the "k8s" group with one lifecycle subgroup per

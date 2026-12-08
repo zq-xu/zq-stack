@@ -3,7 +3,7 @@ package redis
 import (
 	"testing"
 
-	"github.com/zq-xu/zq-stack/internal/manifest"
+	"github.com/zq-xu/zq-stack/internal/spec/manifest"
 )
 
 func TestContainerSpec(t *testing.T) {

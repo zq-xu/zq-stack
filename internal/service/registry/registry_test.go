@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zq-xu/zq-stack/internal/manifest"
-	"github.com/zq-xu/zq-stack/internal/runtime/docker"
+	"github.com/zq-xu/zq-stack/internal/driver/docker"
+	"github.com/zq-xu/zq-stack/internal/spec/manifest"
 )
 
 func TestBackendContainer(t *testing.T) {

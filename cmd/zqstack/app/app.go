@@ -3,8 +3,8 @@ package app
 import (
 	"github.com/spf13/cobra"
 	"github.com/zq-xu/zq-stack/cmd/zqstack/cmd"
-	"github.com/zq-xu/zq-stack/internal/catalog"
-	"github.com/zq-xu/zq-stack/internal/cmdkit"
+	"github.com/zq-xu/zq-stack/cmd/zqstack/cmdkit"
+	"github.com/zq-xu/zq-stack/internal/spec/catalog"
 )
 
 // Version and Commit are injected with -ldflags at build time.

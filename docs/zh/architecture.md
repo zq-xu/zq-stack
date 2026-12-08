@@ -67,7 +67,7 @@
 └──────────────────────────────┬─────────────────────────────────┘
                                ▼
 ┌────────────────────────────────────────────────────────────────┐
-│  驱动底座  internal/runtime/                                    │
+│  驱动底座  internal/driver/                                    │
 │  docker · helm · kind · kube · persist · probe · state · target │
 │  静态与格式：internal/{manifest,catalog,output}、assets、manifests│
 └────────────────────────────────────────────────────────────────┘
@@ -173,7 +173,7 @@ Validate()                 apiVersion/kind、端口范围、地址:端口/协议
                            k8s 组件名、节点 role 与 control-plane 数量、端口映射字段
 ```
 
-默认值集中在 `internal/manifest/defaults.go`，包括钉版镜像与组件默认命名空间，调整默认值只改这一个文件。
+默认值集中在 `internal/spec/manifest/defaults.go`，包括钉版镜像与组件默认命名空间，调整默认值只改这一个文件。
 
 ### 4.2 依赖注入
 
@@ -293,7 +293,7 @@ docker 客户端按 Docker 官方约定解析守护进程地址；`DOCKER_HOST` 
 
 **声明**：manifest 加载时额外记录“文件里写出了哪些区”（`Manifest.Declared`）。`ApplyDefaults` 会把所有区填满，填充后的结构体无法区分用户意图，所以声明信息在解码后立刻从原始文档读取。写成空值（`redis: {}`）也算声明；`kindCluster` 或任一 `k8s` 组件被声明时，本地 kind 集群视为被隐含声明。
 
-**docker 服务的资源上限**：`gitea` / `redis` / `kafka` 的 `resources`、`registry` 的 `resources` 与 `uiResources` 在 `defaults.go` 中取最小默认值（见 `internal/manifest/resources.go`），加载时校验（可解析、不低于 docker 的 6m 下限），经 `ContainerSpec.MemoryBytes` / `NanoCPUs` 写入 `HostConfig.Resources`。内存上限同时设置 `MemorySwap`，容器不会越过上限使用 swap；`"0"` 表示不限制。kafka 的 JVM 堆随内存上限派生（一半，最少 128m），否则固定堆可能超过容器上限被 OOM 杀掉。
+**docker 服务的资源上限**：`gitea` / `redis` / `kafka` 的 `resources`、`registry` 的 `resources` 与 `uiResources` 在 `defaults.go` 中取最小默认值（见 `internal/spec/manifest/resources.go`），加载时校验（可解析、不低于 docker 的 6m 下限），经 `ContainerSpec.MemoryBytes` / `NanoCPUs` 写入 `HostConfig.Resources`。内存上限同时设置 `MemorySwap`，容器不会越过上限使用 swap；`"0"` 表示不限制。kafka 的 JVM 堆随内存上限派生（一半，最少 128m），否则固定堆可能超过容器上限被 OOM 杀掉。
 
 **集群内组件的资源上限**：每个 `catalog.Spec` 可带 `MinimalValues`（该 chart 各 workload 的 requests/limits，及关闭 argocd 的 dex 与 notifications、prometheus 的 alertmanager 与 pushgateway 等可选部件）。合并顺序固定为：用户 `values` > 组件扩展（如 kargo 凭据）> `BaseValues` > `IngressValues`（网关路由，仅本地 kind）> `MinimalValues`，统一由 `component.MergeValues` 完成，同名键以前者为准。各组件的 `render_test.go` 离线渲染 chart，并断言每个容器（含 init 容器）都带 cpu 与 memory limits，chart 升级新增 workload 时测试会失败。
 
@@ -445,8 +445,8 @@ install / update 在部署主组件之前逐个检查依赖：
 
 | 载体 | 位置 | 示例 |
 | --- | --- | --- |
-| docker 镜像 | `internal/manifest/defaults.go` | `gitea/gitea:28.4.0`、`apache/kafka:4.4.0`、`redis:8.12.0-alpine` |
-| kind 节点镜像 | `internal/manifest/defaults.go` | `kindest/node:v1.37.0`，不随 kind CLI 版本漂移 |
+| docker 镜像 | `internal/spec/manifest/defaults.go` | `gitea/gitea:28.4.0`、`apache/kafka:4.4.0`、`redis:8.12.0-alpine` |
+| kind 节点镜像 | `internal/spec/manifest/defaults.go` | `kindest/node:v1.37.0`，不随 kind CLI 版本漂移 |
 | helm chart | `assets/charts/*.tgz` | `radar-1.21.5.tgz`、`kargo-1.12.7.tgz` |
 
 - `TestDefaultImagesArePinned` 拦截浮动 tag（`latest` / `stable` 等）回归；
@@ -475,7 +475,7 @@ install / update 在部署主组件之前逐个检查依赖：
 
 **新增 docker 服务**（以 `minio` 为例）：
 
-1. `internal/manifest/`：加 schema 与默认值（镜像钉版，默认值只改 `defaults.go`）；
+1. `internal/spec/manifest/`：加 schema 与默认值（镜像钉版，默认值只改 `defaults.go`）；
 2. `internal/service/minio/`：以 `container.Spec` 描述容器规格与数据目录，用 `container.New(spec, deps)` 作底座，导出 `New(Deps)` 与 `Install` / `Update` / `Get` / `Uninstall`；
 3. `cmd/zqstack/cmd/minio.go`：用 `cmdkit.NewLifecycleCommand` 声明命令；`cmd/zqstack/app` 装配 service，并加入 stack 的有序 `Unit` 清单；
 4. 测试：规格测试 + fake 流程测试（参考 `internal/service/gitea`）。
@@ -483,8 +483,8 @@ install / update 在部署主组件之前逐个检查依赖：
 **新增 helm 组件**（以 `loki` 为例）：
 
 1. `assets/charts/`：放入钉版 tgz，更新其 README 清单；
-2. `internal/manifest/defaults.go`：补充默认 namespace；
-3. `internal/catalog/specs.go`：注册 `Spec`（chart、namespace、依赖、访问入口、`MinimalValues`），无需新增 cmd 代码；
+2. `internal/spec/manifest/defaults.go`：补充默认 namespace；
+3. `internal/spec/catalog/specs.go`：注册 `Spec`（chart、namespace、依赖、访问入口、`MinimalValues`），无需新增 cmd 代码；
 4. 确保 `internal/service/component/render_test.go` 通过：它离线渲染 chart，并断言所有容器带 limits；
 5. 有 UI 就在 `Spec` 中声明 `catalog.Gateway()` 依赖与 `IngressValues`；有其他前置依赖就写进 `Dependencies`，安装顺序自动处理。
 
