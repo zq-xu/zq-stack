@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/zq-xu/zq-stack/internal/engine/component"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 // fakes bundles the fake drivers behind one Drivers value.

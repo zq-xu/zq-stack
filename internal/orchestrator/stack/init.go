@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/zq-xu/zq-stack/assets"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
-	"github.com/zq-xu/zq-stack/manifests"
 )
 
 // Init creates the data root and seeds manifest.yaml with the embedded
@@ -39,7 +39,7 @@ func (s *Service) Init(dataRoot string) error {
 		fmt.Fprintf(s.deps.Out, "manifest:  %s (already exists, kept)\n", path)
 		return nil
 	}
-	if err := os.WriteFile(path, manifests.Default, 0o644); err != nil {
+	if err := os.WriteFile(path, assets.DefaultManifest, 0o644); err != nil {
 		return fmt.Errorf("write manifest %s: %w", path, err)
 	}
 	fmt.Fprintf(s.deps.Out, "manifest:  %s (generated)\n", path)

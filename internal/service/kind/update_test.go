@@ -7,7 +7,7 @@ import (
 
 	"github.com/zq-xu/zq-stack/internal/driver/state"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 // installed runs Install so the fixture holds a live cluster plus its

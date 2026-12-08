@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/zq-xu/zq-stack/internal/engine/container"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 type fixture struct {

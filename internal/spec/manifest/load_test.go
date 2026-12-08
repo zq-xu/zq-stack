@@ -24,9 +24,9 @@ func TestLoadMissingFileFails(t *testing.T) {
 }
 
 // TestExampleManifestIsValid keeps the shipped example in
-// manifests/manifest.yaml parseable and valid.
+// assets/manifest.yaml parseable and valid.
 func TestExampleManifestIsValid(t *testing.T) {
-	m, err := Load(filepath.Join("..", "..", "..", "manifests", "manifest.yaml"))
+	m, err := Load(filepath.Join("..", "..", "..", "assets", "manifest.yaml"))
 	if err != nil {
 		t.Fatalf("Load example: %v", err)
 	}

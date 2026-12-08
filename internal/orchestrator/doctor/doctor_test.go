@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 // harness wires the doctor service to fakes and captures its report.

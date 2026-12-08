@@ -1,4 +1,4 @@
-// Package cluster manages the local kind cluster: convergent install and
+// Package kind manages the local kind cluster: convergent install and
 // update, teardown, and the wiring that connects its nodes to the zqstack
 // docker network and the local registry.
 package kind

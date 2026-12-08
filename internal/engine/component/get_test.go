@@ -7,7 +7,7 @@ import (
 
 	"github.com/zq-xu/zq-stack/internal/spec/catalog"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 func TestMergeValuesKeepsExisting(t *testing.T) {

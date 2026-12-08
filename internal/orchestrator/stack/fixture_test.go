@@ -10,7 +10,7 @@ import (
 	"github.com/zq-xu/zq-stack/internal/driver/persist"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
 	"github.com/zq-xu/zq-stack/internal/spec/target"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 const clusterName = "zqstack"

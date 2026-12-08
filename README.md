@@ -340,7 +340,7 @@ k8s:
         limits: {cpu: 500m, memory: 512Mi}
 ```
 
-完整字段与默认值见 [manifests/manifest.yaml](manifests/manifest.yaml)，其中每个可配项都有注释。
+完整字段与默认值见 [assets/manifest.yaml](assets/manifest.yaml)，其中每个可配项都有注释。
 
 ## 访问入口
 
@@ -455,7 +455,7 @@ make tidy       # go mod tidy
 | [docs/zh/architecture.md](docs/zh/architecture.md) | 分层、核心机制、网络拓扑、测试策略、扩展方式 |
 | [AGENTS.md](AGENTS.md) | 代码结构、新增命令的结构规则、关键约定 |
 | [assets/charts/README.md](assets/charts/README.md) | 内嵌 chart 清单与升级约定 |
-| [manifests/manifest.yaml](manifests/manifest.yaml) | 完整配置示例 |
+| [assets/manifest.yaml](assets/manifest.yaml) | 完整配置示例 |
 
 ## 许可证
 

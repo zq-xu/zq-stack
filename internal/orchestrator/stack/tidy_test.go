@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zq-xu/zq-stack/assets"
 	"github.com/zq-xu/zq-stack/internal/driver/state"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
 	"github.com/zq-xu/zq-stack/internal/spec/target"
-	"github.com/zq-xu/zq-stack/manifests"
 )
 
 var errBoom = errors.New("boom")
@@ -215,7 +215,7 @@ func TestInitCreatesDataRootAndManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("manifest not written: %v", err)
 	}
-	if !bytes.Equal(got, manifests.Default) {
+	if !bytes.Equal(got, assets.DefaultManifest) {
 		t.Error("written manifest differs from the embedded example")
 	}
 	if !strings.Contains(r.out.String(), "(generated)") {
@@ -258,7 +258,7 @@ func TestInitDryRunWritesNothing(t *testing.T) {
 // strictly and validate, so `zqstack init` never seeds a broken config.
 func TestEmbeddedManifestIsValid(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "manifest.yaml")
-	if err := os.WriteFile(path, manifests.Default, 0o644); err != nil {
+	if err := os.WriteFile(path, assets.DefaultManifest, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	m, err := manifest.Load(path)

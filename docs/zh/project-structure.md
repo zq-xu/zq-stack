@@ -1,13 +1,13 @@
 # 项目结构
 
-zq-stack 的 Go 代码按六层组织（外加静态嵌入层），依赖严格单向，由 `internal/standards_test.go` 的 AST 检查强制守护。
+zq-stack 的 Go 代码按六层组织（外加静态嵌入层），依赖严格单向，由 `test/standards_test.go` 的 AST 检查强制守护。
 
 ## 目录树全景
 
 ```text
 zq-stack/
-├── assets/                  # go:embed：固定版本 chart tgz
-├── manifests/               # go:embed：内置默认 manifest.yaml
+├── assets/                  # go:embed：固定版本 chart tgz 与内置默认 manifest.yaml
+├── test/                    # 架构守护（standards_test）、命令树测试与 test/testkit
 ├── cmd/zqstack/
 │   ├── main.go              # 仅调用 app.NewRootCommand()
 │   ├── app/                 # 装配根：实例化驱动与服务、注入回调与 stack 清单
@@ -19,7 +19,6 @@ zq-stack/
 │   ├── engine/{container,component}         # 通用引擎：docker 容器 / helm 组件
 │   ├── driver/{docker,helm,kube,kind,probe,persist,state}  # 外部系统驱动
 │   ├── spec/{manifest,catalog,output,target}  # 静态规格与格式
-│   └── testkit/             # fake 驱动与 chart 渲染辅助，仅测试引用
 └── docs/{zh,en}/
 ```
 
@@ -33,9 +32,9 @@ zq-stack/
 | 4 服务 | `internal/service/*` | gitea/registry/redis/kafka/kind，各自暴露 `Install/Update/Get/Uninstall` |
 | 5 引擎 | `internal/engine/{container,component}` | `container` 是 docker 服务共享底座；`component` 是 helm 组件通用生命周期 |
 | 6 驱动 | `internal/driver/*` | docker/helm/kube/kind 等外部系统驱动与本机持久化 |
-| 静态 | `internal/spec/*`、`assets`、`manifests` | manifest 解析与校验、组件规格（`catalog`）、输出格式、集群目标（`target`） |
+| 静态 | `internal/spec/*`、`assets` | manifest 解析与校验、组件规格（`catalog`）、输出格式、集群目标（`target`） |
 
-`assets/` 与 `manifests/` 必须留在仓库根目录：`go:embed` 不能跨目录引用上级路径。
+`assets/`（唯一静态嵌入包，含 charts 与 `manifest.yaml`）必须留在仓库根目录：`go:embed` 不能跨目录引用上级路径。根级 `test/` 放架构守护与命令树测试，`test/testkit` 提供 fake 驱动与 chart 渲染辅助，仅 `_test.go` 引用。
 
 ## 严格单向 DAG
 
@@ -43,7 +42,7 @@ zq-stack/
 
 | 序号 | 包 |
 | ---- | ---- |
-| 0 | `assets`、`manifests`、`spec/catalog`、`spec/output` |
+| 0 | `assets`、`spec/catalog`、`spec/output` |
 | 1 | `spec/manifest` |
 | 2 | `spec/target` |
 | 3 | `driver/{docker,helm,kube,probe,persist,state}` |
@@ -55,6 +54,7 @@ zq-stack/
 | 9 | `cmd/zqstack/cmd` |
 | 10 | `cmd/zqstack/app` |
 | 11 | `cmd/zqstack`（main） |
+| 12 | `test`（含 `test/testkit`） |
 
 匹配规则取最长前缀，所以 `cmd/zqstack/cmd` 与 `cmd/zqstack/cmdkit` 不会落入 `cmd/zqstack`。
 
@@ -63,9 +63,9 @@ zq-stack/
 | 规则 | 说明 |
 | ---- | ---- |
 | 分层 | import 指向同级或更高序号即失败；未登记的包同样失败 |
-| cobra/pflag | 仅 `cmd/` 下允许引用 |
-| testkit | 仅 `_test.go` 可引用 `internal/testkit` |
-| 目录 | `cmd/` 与根目录外的包必须在 `internal/<layer>/<pkg>`，深度不超过两级 |
+| cobra/pflag | 仅 `cmd/` 与 `test/` 下允许引用 |
+| testkit | 仅 `_test.go` 可引用 `test/testkit` |
+| 目录 | `cmd/`、`assets`、`test` 外的包必须在 `internal/<layer>/<pkg>`，`internal/` 根下不得放 `.go` 文件 |
 | 包名 | 禁用 `util`、`common`、`misc` 等泛名 |
 | 函数 | 行数 ≤ 50；参数 ≤ 5、返回值 ≤ 5、二者之和 ≤ 5 |
 

@@ -19,9 +19,9 @@ zq-stack 是个人技术基础设施与工具仓库，当前主体是 Go CLI 工
 
 ## 代码结构
 
-依赖方向严格单向（DAG），由 `internal/standards_test.go` 的 AST 检查强制守护：
+依赖方向严格单向（DAG），由 `test/standards_test.go` 的 AST 检查强制守护：
 
-`cmd/zqstack`(main) → `cmd/zqstack/app` → `cmd/zqstack/cmd` → `cmd/zqstack/cmdkit` → `internal/orchestrator/*` → `internal/service/*` → `internal/engine/{container,component}` → `internal/driver/kind` → `internal/driver/{docker,helm,kube,probe,persist,state}` → `internal/spec/target` → `internal/spec/manifest` → `internal/spec/{catalog,output}` + 静态嵌入包 `{assets, manifests}`；import 只能指向序号严格更小的包（同级禁止互引），详见 [项目结构](docs/zh/project-structure.md)
+`cmd/zqstack`(main) → `cmd/zqstack/app` → `cmd/zqstack/cmd` → `cmd/zqstack/cmdkit` → `internal/orchestrator/*` → `internal/service/*` → `internal/engine/{container,component}` → `internal/driver/kind` → `internal/driver/{docker,helm,kube,probe,persist,state}` → `internal/spec/target` → `internal/spec/manifest` → `internal/spec/{catalog,output}` + 静态嵌入包 `assets`（chart tgz 与 `manifest.yaml`）；根级 `test/` 放架构守护与命令树测试（序号 12，可引用全部包）及 `test/testkit`；import 只能指向序号严格更小的包（同级禁止互引），详见 [项目结构](docs/zh/project-structure.md)
 
 | 层 | 路径 | 职责 |
 | ---- | ---- | ---- |
@@ -32,10 +32,10 @@ zq-stack 是个人技术基础设施与工具仓库，当前主体是 Go CLI 工
 | 领域服务 | `internal/service/{gitea,registry,redis,kafka,kind}` | 单资源生命周期，严禁引入 cobra/cmdkit；同级包禁止互引，跨服务联动由 app 回调注入 |
 | 引擎 | `internal/engine/{container,component}` | `container` 是 docker 服务共享底座，`component` 是 helm 组件通用生命周期 |
 | 驱动 | `internal/driver/{docker,helm,kube,kind,probe,persist,state}` | 外部系统驱动与本机持久化；`driver/kind` 序号高于 docker，可引用它 |
-| 静态与格式 | `internal/spec/{manifest,catalog,output,target}`、`assets/`、`manifests/` | manifest 解析与聚合校验、7 个 k8s 组件静态规格（`catalog`）、统一输出格式、集群目标；`assets/charts` 固定版本 chart tgz（约定见 assets/charts/README.md），`manifests/` 内置默认清单，二者须留在根目录（go:embed 不能跨目录） |
-| 测试支撑 | `internal/testkit` | fake 驱动与 chart 渲染辅助，仅 `*_test.go` 引用 |
+| 静态与格式 | `internal/spec/{manifest,catalog,output,target}`、`assets/` | manifest 解析与聚合校验、7 个 k8s 组件静态规格（`catalog`）、统一输出格式、集群目标；`assets/charts` 固定版本 chart tgz（约定见 assets/charts/README.md），`assets/manifest.yaml` 内置默认清单（经 `assets.DefaultManifest` 导出），须留在根目录（go:embed 不能跨目录） |
+| 测试支撑 | `test/testkit` | fake 驱动与 chart 渲染辅助，仅 `*_test.go` 引用 |
 
-- 示例配置：`manifests/manifest.yaml`
+- 示例配置：`assets/manifest.yaml`
 - 业务包一律在 `internal/` 下，目录深度封顶 `internal/<layer>/<pkg>`；不得新增 `util`、`common` 之类的包 之类的包
 - 加新 docker 服务：在 `internal/service/<name>` 建包，用 `engine/container.Service` 作底座，导出 `New(Deps)` 与 `Install/Update/Get/Uninstall`，在 `app` 装配并加入 stack 清单；加新 helm 组件：在 `internal/spec/catalog` 加一条 `Spec`（chart/namespace/依赖/访问入口/最小 values），无需新增命令代码
 
@@ -54,7 +54,7 @@ zq-stack 是个人技术基础设施与工具仓库，当前主体是 Go CLI 工
 
 - 仅支持 macOS/Linux（state 文件锁用 `unix.Flock`）；docker 客户端在无 `DOCKER_HOST` 与默认 socket 时自动发现 docker context 与 Docker Desktop/Colima/OrbStack/Rancher Desktop 的 socket
 - 配置源是 manifest.yaml（`-f` 指定）；未指定 `-f` 时按 `./manifest.yaml` → `<dataRoot>/manifest.yaml` → 内置默认值的顺序回退，显式 `-f` 的路径必须存在；解析是严格的（`KnownFields`），未知字段与旧键名（如改名前的 `components:`）直接报错
-- manifest 分区：docker 服务 `gitea`/`registry`/`redis`/`kafka`（可覆盖 `containerName`/`dataDir`）、`kindCluster`（`nodes` 每条目一个节点容器，决定单/多节点拓扑）、`k8s`（helm 组件 `namespace`/`values`）；全部可配项以注释形式列在 `manifests/manifest.yaml`
+- manifest 分区：docker 服务 `gitea`/`registry`/`redis`/`kafka`（可覆盖 `containerName`/`dataDir`）、`kindCluster`（`nodes` 每条目一个节点容器，决定单/多节点拓扑）、`k8s`（helm 组件 `namespace`/`values`）；全部可配项以注释形式列在 `assets/manifest.yaml`
 - **声明语义**：`manifest.Declared(name)` 记录 manifest 文件里真正写出的区（`ApplyDefaults` 会填满所有区，不能据此判断意图）；`zqstack stack install` 只装已声明的服务，声明任一 `k8s` 组件隐含本地 kind（外部集群 `--kubeconfig`/`--context` 不隐含），已就绪（`Service.Ready`：release deployed / 容器 running）跳过，单个失败不中断；`get`/`uninstall` 用 `Service.Installed`（任意状态存在，含 failed release、已停容器、孤儿 state 记录）；`get` 显示已安装 + “已声明未安装”；指定外部集群（`target.IsLocalKind` 为 false）时四个全量命令只作用于集群内组件，不碰本地 kind/docker 服务/网络/数据根
 - **最小资源**：docker 服务 `resources`（`memory`/`cpus`，registry 另有 `uiResources`，`"0"` 不限制）默认 gitea 256m/0.5、registry 128m/0.25（UI 32m/0.1）、redis 128m/0.25、kafka 640m/1（JVM 堆自动取一半），见 `internal/spec/manifest/resources.go`；helm 组件靠 `catalog.Spec.MinimalValues` 给每个 workload 设 requests/limits，经 `component.MergeValues` 合并（用户 `values` > 组件扩展（如 kargo 凭据）> `BaseValues` > `IngressValues` > `MinimalValues`）；`engine/component/render_test.go` 对全部 7 个组件 断言所有容器带 limits，新增组件/升级 chart 必须保持
 - 数据根 `~/.zq-stack`（`--data-root` / manifest `dataRoot` 覆盖）；uninstall 默认保留数据，`--purge` 才删除

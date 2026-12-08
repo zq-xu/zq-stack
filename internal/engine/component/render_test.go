@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/zq-xu/zq-stack/internal/spec/catalog"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 // renderDocs renders one component's chart offline with the values the

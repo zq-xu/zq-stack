@@ -13,7 +13,7 @@ import (
 	"github.com/zq-xu/zq-stack/internal/driver/docker"
 	"github.com/zq-xu/zq-stack/internal/driver/state"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 // singleSpec describes a one-container service like gitea/redis/kafka.

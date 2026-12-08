@@ -43,47 +43,36 @@ This document describes zqstack's layering, core mechanisms, and key design deci
 
 ## 2. Overall architecture
 
-Four layers with strictly one-way dependencies, enforced by the AST checks in `internal/standards_test.go`: entry and assembly → command declarations → domain services → driver base.
+Six layers plus a static layer, with strictly one-way dependencies enforced by the AST checks in `test/standards_test.go`: entry and assembly → commands → orchestration → services → engines → drivers and specs.
 
 ```text
-┌────────────────────────────────────────────────────────────────┐
-│  Entry and assembly  cmd/zqstack/main.go · cmd/zqstack/app/     │
-│  app is the only assembly root: builds drivers and services,    │
-│  injects cross-service callbacks, hands stack the ordered Units │
-└──────────────────────────────┬─────────────────────────────────┘
-                               ▼
-┌────────────────────────────────────────────────────────────────┐
-│  Command declarations  cmd/zqstack/cmd/ (10 flat files, 1:1    │
-│  with the top-level subcommands)                                │
-│  init stack gitea registry redis kafka kind k8s doctor version  │
-│  Command assembly only, no business logic                       │
-└──────────────────────────────┬─────────────────────────────────┘
-                               ▼
-┌────────────────────────────────────────────────────────────────┐
-│  Command base and domain services  internal/                    │
-│  cmdkit/   global flags · manifest loading · NewLifecycleCommand│
-│  service/  container · gitea · registry · redis · kafka ·       │
-│            cluster · component · doctor · stack                 │
-│            container is the shared base of docker services;     │
-│            sibling packages never import each other             │
-└──────────────────────────────┬─────────────────────────────────┘
-                               ▼
-┌────────────────────────────────────────────────────────────────┐
-│  Driver base  internal/driver/                                 │
-│  docker · helm · kind · kube · persist · probe · state · target │
-│  Static and format: internal/{manifest,catalog,output},         │
-│  assets, manifests                                              │
-└────────────────────────────────────────────────────────────────┘
+cmd/zqstack/{main,app}      entry and assembly: app is the only assembly root
+        ▼
+cmd/zqstack/{cmd,cmdkit}    command declarations and command base
+        ▼
+internal/orchestrator       stack · doctor: cross-service orchestration
+        ▼
+internal/service            gitea · registry · redis · kafka · kind
+        ▼
+internal/engine             container · component: shared engines
+        ▼
+internal/driver             docker · helm · kube · kind · probe · persist · state
+internal/spec               manifest · catalog · output · target
+assets                      chart tgz and the built-in manifest.yaml
 ```
 
 | Layer | Responsibility | Does not |
 | --- | --- | --- |
-| Entry and assembly | Build drivers and services, bind services to the command factories | Hold business logic |
-| Command declarations | Declare the cobra command tree, 1:1 with the top-level subcommands | Hold helpers or business logic |
-| Domain services | Orchestrate `Install` / `Update` / `Get` / `Uninstall` of each resource | Import cobra or cmdkit |
-| Driver base | Hide Docker, kind, Helm, Kubernetes and state differences | Know about the command tree; only `runtime/kind` may import `runtime/docker` |
+| Entry and assembly | Build drivers and services, inject callbacks and the stack unit list | Hold business logic |
+| Commands | Declare the cobra tree (1:1 with top-level subcommands); `cmdkit` provides flags and lifecycle commands | Hold business logic |
+| Orchestration | `stack` whole-stack commands, `doctor` checks | Call drivers directly |
+| Services | `Install` / `Update` / `Get` / `Uninstall` of each resource | Import cobra or cmdkit; sibling packages never import each other |
+| Engines | Shared docker-service base and generic helm component lifecycle | Know about concrete services |
+| Drivers and specs | Hide Docker, kind, Helm, Kubernetes and state differences; manifest, component specs, output format, cluster target | Know about the command tree; only `driver/kind` may import `driver/docker` |
 
-A service depends only on narrow interfaces it defines itself (`Docker`, `StateStore`, `Helm`, ...), and `app.Drivers` binds the real drivers. In tests the whole driver set is replaced by the fakes in `internal/testkit` (see [4.2](#42-dependency-injection)). `internal/testkit` is imported by `_test.go` files only, so test support never leaks into production packages.
+The root-level `test/` holds the architecture guard and command-tree tests; `test/testkit` provides the fake drivers.
+
+A service depends only on narrow interfaces it defines itself (`Docker`, `StateStore`, `Helm`, ...), and `app.Drivers` binds the real drivers. In tests the whole driver set is replaced by the fakes in `test/testkit` (see [4.2](#42-dependency-injection)). `test/testkit` is imported by `_test.go` files only, so test support never leaks into production packages.
 
 ## 3. Command model
 
@@ -139,7 +128,7 @@ cobra RunE ──► Prepare ──► LoadManifest (path resolution + flag over
 
 `Unit.Install` / `Unit.Uninstall` are the same implementations as the single-resource `install` / `uninstall`, so the whole-stack and per-service commands behave alike. `get` output shares one layout through `output.PrintEndpoints` / `PrintField`: `frontend` (browser) and `backend` (programs, including the in-network `<container>:<port>` or the in-cluster Service DNS).
 
-`init` bypasses `LoadManifest`, so it works on a fresh machine with no manifest. Through `Init` in `service/stack` it writes the embedded `manifests.Default` to `<dataRoot>/manifest.yaml` and never overwrites an existing file.
+`init` bypasses `LoadManifest`, so it works on a fresh machine with no manifest. Through `Init` in `service/stack` it writes the embedded `assets.DefaultManifest` to `<dataRoot>/manifest.yaml` and never overwrites an existing file.
 
 `doctor` is a read-only environment check: it pings the docker daemon (building a client proves nothing), looks up `kind` and `kubectl` on `PATH`, verifies the data root is writable, and checks that the host ports the manifest would publish are free. The scope is the services the manifest declares plus those recorded as installed in `state.json` (the whole default environment when the manifest declares none); a service that is neither declared nor installed has its default ports out of scope, while one installed by hand with a single-resource command is still checked. A failure of docker, kind, the data root or a port check returns an error; a missing kubectl is only reported.
 
@@ -200,7 +189,7 @@ type Deps struct {
 | Scenario | Driver source |
 | --- | --- |
 | Production | `app.NewRootCommand()` uses `RealDrivers()`, bound to the real Docker / kind / Helm / kube / state |
-| Tests | `app.NewRootCommandWith(drv)` injects the fake drivers from `internal/testkit` |
+| Tests | `app.NewRootCommandWith(drv)` injects the fake drivers from `test/testkit` |
 
 What this buys:
 
@@ -465,7 +454,7 @@ The injection seams from [4.2](#42-dependency-injection) make each layer testabl
 
 | Layer | Technique | Focus |
 | --- | --- | --- |
-| Services | `internal/testkit` fakes (recording Docker / kind / Helm / kube / state calls), injected through `Deps` | Full install / update / uninstall orchestration: rollback, purge branches, dry-run, dependency order, update not pulling images twice |
+| Services | `test/testkit` fakes (recording Docker / kind / Helm / kube / state calls), injected through `Deps` | Full install / update / uninstall orchestration: rollback, purge branches, dry-run, dependency order, update not pulling images twice |
 | cmdkit | Real flag assembly | Manifest pipeline, `NewLifecycleCommand`, DryRun |
 | runtime/helm | In-memory storage + fake kube client (the fixture Helm's own tests use) | install / update / uninstall, purge guard, update falling back to install |
 | runtime/kind | Injected command runner capturing arguments and the rendered kind config | Argument assembly, registry redirect rendering, topology fingerprint, deleting a missing cluster is not an error |
@@ -473,7 +462,7 @@ The injection seams from [4.2](#42-dependency-injection) make each layer testabl
 | doctor port check | Injected `Deps.PortInUse` and fake docker | Installed-but-undeclared service checked, suggestion for a foreign holder, manifest-declared ports skipped, running zqstack container accepted, stopped container not explaining a busy port, no free port nearby |
 | manifest / state / persist / runtime/probe | Plain unit tests | Defaults, validation, atomic writes, file lock, dangerous-path refusal; real listeners for occupancy probing (including a wildcard listener) |
 
-The shape of the command tree (every resource × verb present, `--purge` defined) is covered by the tree tests in `internal/commands_test.go`; pure assembly shells are not tested again. The coverage principle: the main flow must be testable without touching a daemon, while thin SDK wrappers may be tested only for their pure-function parts.
+The shape of the command tree (every resource × verb present, `--purge` defined) is covered by the tree tests in `test/commands_test.go`; pure assembly shells are not tested again. The coverage principle: the main flow must be testable without touching a daemon, while thin SDK wrappers may be tested only for their pure-function parts.
 
 ## 9. Extending zqstack
 

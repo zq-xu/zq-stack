@@ -8,7 +8,7 @@ import (
 	"github.com/zq-xu/zq-stack/internal/driver/state"
 	"github.com/zq-xu/zq-stack/internal/spec/catalog"
 	"github.com/zq-xu/zq-stack/internal/spec/target"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 // external selects a cluster other than zqstack's own kind cluster, so

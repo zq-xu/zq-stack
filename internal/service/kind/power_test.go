@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 // twoNodeFixture seeds an existing two-node cluster whose nodes carry

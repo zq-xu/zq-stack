@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 func TestClusterSpecMapsTopologyAndMirror(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 
 	"github.com/zq-xu/zq-stack/internal/engine/container"
 	"github.com/zq-xu/zq-stack/internal/spec/manifest"
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 func newService(d *testkit.FakeDocker, out *strings.Builder, wire container.Hook) *Service {

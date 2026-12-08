@@ -43,44 +43,36 @@
 
 ## 2. 总体架构
 
-自上而下分四层，依赖方向严格单向（由 `internal/standards_test.go` 的 AST 检查守护）：入口与装配 → 命令声明 → 领域服务 → 驱动底座。
+自上而下分六层，外加静态层，依赖方向严格单向（由 `test/standards_test.go` 的 AST 检查守护）：入口与装配 → 命令 → 编排 → 服务 → 引擎 → 驱动与静态。
 
 ```text
-┌────────────────────────────────────────────────────────────────┐
-│  入口与装配  cmd/zqstack/main.go · cmd/zqstack/app/             │
-│  app 是唯一装配根：实例化驱动与 service，注入跨服务回调，        │
-│  向 stack 注入有序 Unit                                         │
-└──────────────────────────────┬─────────────────────────────────┘
-                               ▼
-┌────────────────────────────────────────────────────────────────┐
-│  命令声明  cmd/zqstack/cmd/（扁平 10 个文件，与顶层子命令 1:1） │
-│  init stack gitea registry redis kafka kind k8s doctor version  │
-│  只做命令装配，无业务逻辑                                       │
-└──────────────────────────────┬─────────────────────────────────┘
-                               ▼
-┌────────────────────────────────────────────────────────────────┐
-│  命令底座与领域服务  internal/                                  │
-│  cmdkit/   全局 flag · manifest 加载 · NewLifecycleCommand      │
-│  service/  container · gitea · registry · redis · kafka ·       │
-│            cluster · component · doctor · stack                 │
-│            container 是 docker 服务共享底座，其余同级包互不引用  │
-└──────────────────────────────┬─────────────────────────────────┘
-                               ▼
-┌────────────────────────────────────────────────────────────────┐
-│  驱动底座  internal/driver/                                    │
-│  docker · helm · kind · kube · persist · probe · state · target │
-│  静态与格式：internal/{manifest,catalog,output}、assets、manifests│
-└────────────────────────────────────────────────────────────────┘
+cmd/zqstack/{main,app}      入口与装配：app 是唯一装配根
+        ▼
+cmd/zqstack/{cmd,cmdkit}    命令声明与命令底座
+        ▼
+internal/orchestrator       stack · doctor：跨服务编排
+        ▼
+internal/service            gitea · registry · redis · kafka · kind
+        ▼
+internal/engine             container · component：通用引擎
+        ▼
+internal/driver             docker · helm · kube · kind · probe · persist · state
+internal/spec               manifest · catalog · output · target
+assets                      chart tgz 与内置 manifest.yaml
 ```
 
 | 层 | 职责 | 不做什么 |
 | --- | --- | --- |
-| 入口与装配 | 构造驱动与 service，把 service 绑定到命令工厂 | 不含业务逻辑 |
-| 命令声明 | 声明 cobra 命令树，与顶层子命令 1:1 | 不含辅助函数与业务逻辑 |
-| 领域服务 | 每个资源的 `Install` / `Update` / `Get` / `Uninstall` 编排 | 不引入 cobra 与 cmdkit |
-| 驱动底座 | 封装 Docker、kind、Helm、Kubernetes、state 的差异 | 不感知命令树；仅 `runtime/kind` 可引用 `runtime/docker` |
+| 入口与装配 | 构造驱动与 service，注入回调与 stack 清单 | 不含业务逻辑 |
+| 命令 | 声明 cobra 命令树（与顶层子命令 1:1），`cmdkit` 提供 flag 与生命周期命令 | 不含业务逻辑 |
+| 编排 | `stack` 全量命令、`doctor` 体检 | 不直接调用驱动 |
+| 服务 | 每个资源的 `Install` / `Update` / `Get` / `Uninstall` | 不引入 cobra 与 cmdkit；同级互不引用 |
+| 引擎 | docker 服务共享底座、helm 组件通用生命周期 | 不感知具体服务 |
+| 驱动与静态 | 封装 Docker、kind、Helm、Kubernetes、state；manifest、组件规格、输出格式、集群目标 | 不感知命令树；仅 `driver/kind` 可引用 `driver/docker` |
 
-service 只依赖自己定义的窄接口（`Docker`、`StateStore`、`Helm` 等），由 `app.Drivers` 绑定真实驱动；测试把整套驱动换成 `internal/testkit` 的 fake（见 [4.2](#42-依赖注入)）。`internal/testkit` 仅供 `_test.go` 引用，测试支撑不进业务包。
+根级 `test/` 放架构守护与命令树测试，`test/testkit` 提供 fake 驱动。
+
+service 只依赖自己定义的窄接口（`Docker`、`StateStore`、`Helm` 等），由 `app.Drivers` 绑定真实驱动；测试把整套驱动换成 `test/testkit` 的 fake（见 [4.2](#42-依赖注入)）。`test/testkit` 仅供 `_test.go` 引用，测试支撑不进业务包。
 
 ## 3. 命令模型
 
@@ -136,7 +128,7 @@ cobra RunE ──► Prepare ──► LoadManifest（路径解析 + flag 覆盖
 
 `Unit.Install` / `Unit.Uninstall` 就是单个资源的 `install` / `uninstall` 实现，因此全量命令与逐个命令行为一致。`get` 的输出由 `output.PrintEndpoints` / `PrintField` 统一格式：`frontend`（浏览器）与 `backend`（程序，含 docker 网络内的 `<容器名>:<端口>` 或集群内 Service DNS）。
 
-`init` 绕过 `LoadManifest`，因此新机器上无 manifest 也能运行。它经 `service/stack` 的 `Init` 把内嵌的 `manifests.Default` 写入 `<dataRoot>/manifest.yaml`，已有文件一律不覆盖。
+`init` 绕过 `LoadManifest`，因此新机器上无 manifest 也能运行。它经 `service/stack` 的 `Init` 把内嵌的 `assets.DefaultManifest` 写入 `<dataRoot>/manifest.yaml`，已有文件一律不覆盖。
 
 `doctor` 是只读的环境体检：检查 docker 守护进程可达（真实 Ping，而不是仅构造客户端）、`kind` 与 `kubectl` 是否在 `PATH`、数据根是否可写、manifest 将发布的宿主机端口是否空闲；检查范围是 manifest 声明的服务与 `state.json` 中已安装的服务（未声明任何服务时检查全部默认环境），既未声明也未安装的服务其默认端口不在范围内；用单组件命令手动装的服务因此也会被检查。docker、kind、数据根、端口冲突任一失败则返回错误，kubectl 缺失只提示。
 
@@ -194,7 +186,7 @@ type Deps struct {
 | 场景 | 驱动来源 |
 | --- | --- |
 | 生产 | `app.NewRootCommand()` 使用 `RealDrivers()`，绑定真实 Docker / kind / Helm / kube / state |
-| 测试 | `app.NewRootCommandWith(drv)` 注入 `internal/testkit` 的 fake 驱动 |
+| 测试 | `app.NewRootCommandWith(drv)` 注入 `test/testkit` 的 fake 驱动 |
 
 收益：
 
@@ -459,7 +451,7 @@ install / update 在部署主组件之前逐个检查依赖：
 
 | 层 | 手段 | 覆盖重点 |
 | --- | --- | --- |
-| service | `internal/testkit` fake（录制 Docker / kind / Helm / kube / state 调用），经 `Deps` 注入 | install / update / uninstall 全编排：回滚、purge 分支、dry-run、依赖安装顺序、update 不重复拉镜像 |
+| service | `test/testkit` fake（录制 Docker / kind / Helm / kube / state 调用），经 `Deps` 注入 | install / update / uninstall 全编排：回滚、purge 分支、dry-run、依赖安装顺序、update 不重复拉镜像 |
 | cmdkit | 真实 flag 组装 | manifest 管线、`NewLifecycleCommand`、DryRun |
 | runtime/helm | 内存 storage + fake kube client（helm 官方测试同款 fixture） | install / update / uninstall、purge 守卫、update 回退 install |
 | runtime/kind | 注入命令执行器，捕获参数与渲染出的 kind 配置 | 参数拼装、registry 重定向渲染、拓扑指纹、删除缺失集群不报错 |
@@ -467,7 +459,7 @@ install / update 在部署主组件之前逐个检查依赖：
 | doctor 端口检查 | 注入 `Deps.PortInUse` 与 fake docker | 已安装但未声明的服务纳入检查、外来占用给出建议、manifest 已声明端口被跳过、运行中的 zqstack 容器视为正常、已停止的容器不能解释占用、无空闲端口 |
 | manifest / state / persist / runtime/probe | 纯单元测试 | 默认值、校验、原子写、文件锁、危险路径拒绝；真实监听器验证占用探测（含通配地址监听） |
 
-命令树形态（资源 × 动词齐全、`--purge` 存在）由 `internal/commands_test.go` 的树形测试覆盖，纯装配壳不重复单测。覆盖率原则：主流程必须能不碰守护进程测通；SDK 薄封装层允许只测纯函数部分。
+命令树形态（资源 × 动词齐全、`--purge` 存在）由 `test/commands_test.go` 的树形测试覆盖，纯装配壳不重复单测。覆盖率原则：主流程必须能不碰守护进程测通；SDK 薄封装层允许只测纯函数部分。
 
 ## 9. 扩展指南
 

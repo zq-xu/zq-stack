@@ -1,7 +1,7 @@
-// Package internal holds the repository-wide architecture guard: it parses
+// Package test holds the repository-wide architecture guard: it parses
 // every Go file and fails on function-size, signature-width, layering and
 // layout violations, so the rules in AGENTS.md cannot silently erode.
-package internal
+package test
 
 import (
 	"go/ast"
@@ -137,7 +137,7 @@ func TestFunctionSizeAndSignatureLimits(t *testing.T) {
 // rankByPrefix assigns each package a layer; an import must point to a
 // strictly lower rank. Entries match by exact directory or "dir/" prefix.
 var rankByPrefix = map[string]int{
-	"assets": 0, "manifests": 0, "internal/spec/catalog": 0, "internal/spec/output": 0,
+	"assets": 0, "internal/spec/catalog": 0, "internal/spec/output": 0,
 	"internal/spec/manifest": 1,
 	"internal/spec/target":   2,
 	"internal/driver/docker": 3, "internal/driver/helm": 3, "internal/driver/kube": 3,
@@ -151,6 +151,7 @@ var rankByPrefix = map[string]int{
 	"cmd/zqstack/cmd":           9,
 	"cmd/zqstack/app":           10,
 	"cmd/zqstack":               11,
+	"test":                      12,
 }
 
 const rankNone = -1
@@ -168,7 +169,7 @@ func rankOf(dir string) int {
 
 // importAllowed applies the strict one-way DAG rule to one module-internal import.
 func importAllowed(from, to string) bool {
-	if from == "internal/testkit" || to == "internal/testkit" {
+	if from == "test/testkit" || to == "test/testkit" {
 		return true // testkit is gated separately: tests only
 	}
 	rf, rt := rankOf(from), rankOf(to)
@@ -177,9 +178,6 @@ func importAllowed(from, to string) bool {
 
 // importViolations checks one file's imports against the layering rules.
 func importViolations(f goFile) []string {
-	if f.dir == "internal" {
-		return nil // this guard itself
-	}
 	var out []string
 	for _, imp := range f.ast.Imports {
 		path, _ := strconv.Unquote(imp.Path.Value)
@@ -194,14 +192,14 @@ func importProblems(f goFile, path string) []string {
 	switch {
 	case strings.HasPrefix(path, modulePath):
 		to := strings.TrimPrefix(path, modulePath)
-		if to == "internal/testkit" && !f.test {
+		if to == "test/testkit" && !f.test {
 			out = append(out, f.rel+": testkit may only be imported from _test.go files")
 		}
 		if !importAllowed(f.dir, to) {
 			out = append(out, f.rel+": layering violation: "+f.dir+" must not import "+to)
 		}
 	case strings.HasPrefix(path, "github.com/spf13/"):
-		if !strings.HasPrefix(f.dir, "cmd/") {
+		if !strings.HasPrefix(f.dir, "cmd/") && f.dir != "test" {
 			out = append(out, f.rel+": cobra/pflag is limited to cmd/")
 		}
 	}
@@ -223,7 +221,8 @@ var bannedPackageNames = map[string]bool{
 
 // publicDirs are the only package directories allowed outside internal/.
 var publicDirs = map[string]bool{
-	"cmd/zqstack": true, "cmd/zqstack/cmdkit": true, "cmd/zqstack/app": true, "cmd/zqstack/cmd": true, "assets": true, "manifests": true,
+	"cmd/zqstack": true, "cmd/zqstack/cmdkit": true, "cmd/zqstack/app": true, "cmd/zqstack/cmd": true, "assets": true,
+	"test": true, "test/testkit": true,
 }
 
 func TestPackageLayout(t *testing.T) {
@@ -244,17 +243,14 @@ func TestPackageLayout(t *testing.T) {
 
 // layoutProblem validates one package directory.
 func layoutProblem(dir string) string {
-	if !strings.HasPrefix(dir, "internal") {
+	if !strings.HasPrefix(dir, "internal/") {
 		if !publicDirs[dir] {
 			return "package directory outside internal/ and the allowed entry/embed dirs"
 		}
 		return ""
 	}
-	if dir == "internal" {
-		return ""
-	}
-	if depth := len(strings.Split(strings.TrimPrefix(dir, "internal/"), "/")); depth > 2 {
-		return "package directory deeper than internal/<layer>/<pkg>"
+	if len(strings.Split(strings.TrimPrefix(dir, "internal/"), "/")) != 2 {
+		return "package directory must be internal/<layer>/<pkg>"
 	}
 	return ""
 }

@@ -338,7 +338,7 @@ k8s:
         limits: {cpu: 500m, memory: 512Mi}
 ```
 
-The full field list with defaults is in [manifests/manifest.yaml](manifests/manifest.yaml); every option is documented there in comments.
+The full field list with defaults is in [assets/manifest.yaml](assets/manifest.yaml); every option is documented there in comments.
 
 ## Endpoints
 
@@ -453,7 +453,7 @@ make tidy       # go mod tidy
 | [docs/en/architecture.md](docs/en/architecture.md) | Layers, core mechanisms, network topology, test strategy, extension points |
 | [AGENTS.md](AGENTS.md) | Code layout, structure rules for new commands, key conventions |
 | [assets/charts/README.md](assets/charts/README.md) | Embedded chart inventory and upgrade conventions |
-| [manifests/manifest.yaml](manifests/manifest.yaml) | Complete configuration example |
+| [assets/manifest.yaml](assets/manifest.yaml) | Complete configuration example |
 
 ## License
 

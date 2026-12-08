@@ -4,7 +4,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/zq-xu/zq-stack/internal/testkit"
+	"github.com/zq-xu/zq-stack/test/testkit"
 )
 
 // fixture wires the cluster service to scriptable fakes.

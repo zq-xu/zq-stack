@@ -8,3 +8,9 @@ import "embed"
 //
 //go:embed all:charts
 var Charts embed.FS
+
+// DefaultManifest is the built-in manifest.yaml used when no manifest file
+// is found on disk.
+//
+//go:embed manifest.yaml
+var DefaultManifest []byte
