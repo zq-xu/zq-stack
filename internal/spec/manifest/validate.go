@@ -136,6 +136,7 @@ func (m *Manifest) validateNameConflicts() []error {
 		{SectionRegistry, "registry.uiContainerName", m.Registry.UIContainerName},
 		{SectionRedis, "redis.containerName", m.Redis.ContainerName},
 		{SectionKafka, "kafka.containerName", m.Kafka.ContainerName},
+		{SectionRustFS, "rustfs.containerName", m.RustFS.ContainerName},
 	} {
 		if !m.InScope(c.section) {
 			continue

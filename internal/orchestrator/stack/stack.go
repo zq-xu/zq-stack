@@ -19,7 +19,7 @@ import (
 
 // errNothingDeclared is returned when the manifest names no service and
 // none is installed: an empty run must not silently do nothing.
-var errNothingDeclared = errors.New("manifest declares no service; declare gitea/registry/redis/kafka/kindCluster/k8s entries or use `zqstack <resource> install`")
+var errNothingDeclared = errors.New("manifest declares no service; declare gitea/registry/redis/kafka/rustfs/kindCluster/k8s entries or use `zqstack <resource> install`")
 
 // Unit is one lifecycle-managed resource: a docker service, the kind
 // cluster or an in-cluster helm component.

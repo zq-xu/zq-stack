@@ -15,7 +15,7 @@ zq-stack/
 │   └── cmdkit/              # 命令底座：全局 Flag、manifest 加载、生命周期命令
 ├── internal/
 │   ├── orchestrator/{stack,doctor}          # 跨服务编排
-│   ├── service/{gitea,registry,redis,kafka,kind}  # 单个资源的生命周期
+│   ├── service/{gitea,registry,redis,kafka,rustfs,kind}  # 单个资源的生命周期
 │   ├── engine/{container,component}         # 通用引擎：docker 容器 / helm 组件
 │   ├── driver/{docker,helm,kube,kind,probe,persist,state}  # 外部系统驱动
 │   ├── spec/{manifest,catalog,output,target}  # 静态规格与格式

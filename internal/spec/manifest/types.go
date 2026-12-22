@@ -11,6 +11,7 @@ type Manifest struct {
 	Registry      *Registry            `yaml:"registry"`
 	Redis         *Redis               `yaml:"redis"`
 	Kafka         *Kafka               `yaml:"kafka"`
+	RustFS        *RustFS              `yaml:"rustfs"`
 	KindCluster   *KindCluster         `yaml:"kindCluster"`
 	K8s           map[string]Component `yaml:"k8s"`
 
@@ -65,6 +66,17 @@ type Redis struct {
 type Kafka struct {
 	Image         string    `yaml:"image"`
 	Port          int       `yaml:"port"`
+	ContainerName string    `yaml:"containerName"`
+	DataDir       string    `yaml:"dataDir"`
+	Resources     Resources `yaml:"resources"`
+}
+
+// RustFS is the local S3-compatible object store (one container): the S3
+// API port plus the web console port.
+type RustFS struct {
+	Image         string    `yaml:"image"`
+	Port          int       `yaml:"port"`
+	ConsolePort   int       `yaml:"consolePort"`
 	ContainerName string    `yaml:"containerName"`
 	DataDir       string    `yaml:"dataDir"`
 	Resources     Resources `yaml:"resources"`

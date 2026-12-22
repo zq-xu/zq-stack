@@ -13,6 +13,7 @@ import (
 	cluster "github.com/zq-xu/zq-stack/internal/service/kind"
 	"github.com/zq-xu/zq-stack/internal/service/redis"
 	"github.com/zq-xu/zq-stack/internal/service/registry"
+	"github.com/zq-xu/zq-stack/internal/service/rustfs"
 	"github.com/zq-xu/zq-stack/internal/spec/catalog"
 	"github.com/zq-xu/zq-stack/internal/spec/target"
 )
@@ -52,6 +53,8 @@ func (a assembly) redis() *redis.Service { return redis.New(a.containerDeps()) }
 
 func (a assembly) kafka() *kafka.Service { return kafka.New(a.containerDeps()) }
 
+func (a assembly) rustfs() *rustfs.Service { return rustfs.New(a.containerDeps()) }
+
 func (a assembly) cluster() *cluster.Service {
 	return cluster.New(cluster.Deps{
 		Kind:   func(out io.Writer) cluster.KindAPI { return a.drv.Kind(out) },
@@ -79,7 +82,7 @@ func (a assembly) component(spec catalog.Spec) *component.Service {
 // units lists every resource in install order: docker services, the
 // kind cluster, then the helm components (gateway first).
 func (a assembly) units() []stack.Unit {
-	units := []stack.Unit{a.registry(), a.gitea(), a.redis(), a.kafka(), a.cluster()}
+	units := []stack.Unit{a.registry(), a.gitea(), a.redis(), a.kafka(), a.rustfs(), a.cluster()}
 	for _, spec := range catalog.All() {
 		units = append(units, a.component(spec))
 	}

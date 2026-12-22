@@ -41,6 +41,9 @@ const (
 	// DefaultKafkaContainerName is the kafka container and its DNS name
 	// on the shared network.
 	DefaultKafkaContainerName = "zqstack-kafka"
+	// DefaultRustFSContainerName is the rustfs container and its DNS name
+	// on the shared network.
+	DefaultRustFSContainerName = "zqstack-rustfs"
 
 	// RegistryContainerPort is the registry's container port.
 	RegistryContainerPort = 5000
@@ -65,6 +68,7 @@ func (m *Manifest) ApplyDefaults() {
 	m.applyRegistryDefaults()
 	m.applyRedisDefaults()
 	m.applyKafkaDefaults()
+	m.applyRustFSDefaults()
 	m.applyKindClusterDefaults()
 	m.applyK8sDefaults()
 }
@@ -146,6 +150,25 @@ func (m *Manifest) applyKafkaDefaults() {
 		m.Kafka.ContainerName = DefaultKafkaContainerName
 	}
 	m.Kafka.Resources.fillDefaults(kafkaResources)
+}
+
+func (m *Manifest) applyRustFSDefaults() {
+	if m.RustFS == nil {
+		m.RustFS = &RustFS{}
+	}
+	if m.RustFS.Image == "" {
+		m.RustFS.Image = "rustfs/rustfs:1.1.0"
+	}
+	if m.RustFS.Port == 0 {
+		m.RustFS.Port = 9000
+	}
+	if m.RustFS.ConsolePort == 0 {
+		m.RustFS.ConsolePort = 9001
+	}
+	if m.RustFS.ContainerName == "" {
+		m.RustFS.ContainerName = DefaultRustFSContainerName
+	}
+	m.RustFS.Resources.fillDefaults(rustfsResources)
 }
 
 func (m *Manifest) applyKindClusterDefaults() {

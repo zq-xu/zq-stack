@@ -52,7 +52,7 @@ cmd/zqstack/{cmd,cmdkit}    command declarations and command base
         ▼
 internal/orchestrator       stack · doctor: cross-service orchestration
         ▼
-internal/service            gitea · registry · redis · kafka · kind
+internal/service            gitea · registry · redis · kafka · rustfs · kind
         ▼
 internal/engine             container · component: shared engines
         ▼
@@ -83,7 +83,7 @@ zqstack k8s <component> <verb> [--flags]
 
 | Category | Values |
 | --- | --- |
-| resource | `gitea` · `registry` · `redis` · `kafka` · `kind` |
+| resource | `gitea` · `registry` · `redis` · `kafka` · `rustfs` · `kind` |
 | component | `traefik` · `radar` · `prometheus` · `grafana` · `argocd` · `kargo` · `keda` |
 | top-level | `init` · `stack` · `doctor` · `version` |
 
@@ -116,7 +116,7 @@ cobra RunE ──► Prepare ──► LoadManifest (path resolution + flag over
 
 ### Whole-stack commands
 
-`zqstack stack install`, `zqstack stack get`, `zqstack stack update` and `zqstack stack uninstall` belong to no single resource; `orchestrator/stack` orchestrates them. `zqstack stack start` / `stop` are local-stack only: an external cluster (`--kubeconfig` / `--context`) is refused outright; `start` runs in catalog order and `stop` in reverse over installed containers and kind nodes, removing nothing and applying no new configuration (config changes go through `update`). Every resource implements `stack.Unit` (`Name`, `InCluster`, `Installed`, `Ready`, `Install`, `Update`, `Uninstall`, `Get`), and `app` assembles them in dependency order: registry, gitea, redis, kafka, kind, followed by the helm components from `catalog.All()` (traefik first): traefik, prometheus, grafana, radar, argocd, kargo, keda. `Installed` means present in any state (a failed helm release, a stopped container, a state record whose container was removed by hand) and drives `get` and `uninstall`; `Ready` means healthy (release `deployed`, containers `running`) and drives `install`'s skip decision. Against an external cluster (`--kubeconfig` / `--context`) all four commands only see in-cluster components: the local kind cluster, docker services, the docker network and the data root are never touched.
+`zqstack stack install`, `zqstack stack get`, `zqstack stack update` and `zqstack stack uninstall` belong to no single resource; `orchestrator/stack` orchestrates them. `zqstack stack start` / `stop` are local-stack only: an external cluster (`--kubeconfig` / `--context`) is refused outright; `start` runs in catalog order and `stop` in reverse over installed containers and kind nodes, removing nothing and applying no new configuration (config changes go through `update`). Every resource implements `stack.Unit` (`Name`, `InCluster`, `Installed`, `Ready`, `Install`, `Update`, `Uninstall`, `Get`), and `app` assembles them in dependency order: registry, gitea, redis, kafka, rustfs, kind, followed by the helm components from `catalog.All()` (traefik first): traefik, prometheus, grafana, radar, argocd, kargo, keda. `Installed` means present in any state (a failed helm release, a stopped container, a state record whose container was removed by hand) and drives `get` and `uninstall`; `Ready` means healthy (release `deployed`, containers `running`) and drives `install`'s skip decision. Against an external cluster (`--kubeconfig` / `--context`) all four commands only see in-cluster components: the local kind cluster, docker services, the docker network and the data root are never touched.
 
 | Command | Behavior |
 | --- | --- |
@@ -249,7 +249,7 @@ Exception: while the local kind cluster is stopped its API is unreachable, so in
 ├── kind/
 │   ├── kubeconfig              # dedicated kubeconfig (keeps ~/.kube/config clean)
 │   └── pv-data/                # PV data of the built-in StorageClass
-├── gitea/  registry/  redis/  kafka/   # data directory of each docker service
+├── gitea/  registry/  redis/  kafka/  rustfs/   # data directory of each docker service
 └── kargo/                      # kargo's generated admin credentials (0600)
 ```
 
@@ -261,7 +261,7 @@ The kind `pv-data/` directory is also kept by default, but after a cluster recre
 
 ### 4.5 Deploying docker services
 
-The install / update / uninstall of gitea, registry, redis and kafka share the executors in `internal/engine/container`; a service package only supplies a `container.Spec` (container specs, data directory, `After` / `AfterUninstall` hooks, and so on).
+The install / update / uninstall of gitea, registry, redis, kafka and rustfs share the executors in `internal/engine/container`; a service package only supplies a `container.Spec` (container specs, data directory, `After` / `AfterUninstall` hooks, and so on).
 
 Install steps:
 

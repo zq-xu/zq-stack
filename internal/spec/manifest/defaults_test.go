@@ -51,6 +51,9 @@ func TestApplyDefaultsFillsAllSections(t *testing.T) {
 	if m.Kafka == nil || m.Kafka.Image == "" || m.Kafka.Port != 9092 {
 		t.Errorf("Kafka defaults not applied: %+v", m.Kafka)
 	}
+	if m.RustFS == nil || m.RustFS.Image == "" || m.RustFS.Port != 9000 || m.RustFS.ConsolePort != 9001 || m.RustFS.ContainerName != DefaultRustFSContainerName {
+		t.Errorf("RustFS defaults not applied: %+v", m.RustFS)
+	}
 	if m.KindCluster == nil || m.KindCluster.ClusterName != DefaultClusterName {
 		t.Errorf("KindCluster defaults not applied: %+v", m.KindCluster)
 	}

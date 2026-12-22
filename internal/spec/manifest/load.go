@@ -44,7 +44,7 @@ func (m *Manifest) ExpandPaths() error {
 		return err
 	}
 	m.DataRoot = root
-	dirs := []*string{&m.Gitea.DataDir, &m.Registry.DataDir, &m.Redis.DataDir, &m.Kafka.DataDir}
+	dirs := []*string{&m.Gitea.DataDir, &m.Registry.DataDir, &m.Redis.DataDir, &m.Kafka.DataDir, &m.RustFS.DataDir}
 	for _, d := range dirs {
 		if *d == "" {
 			continue

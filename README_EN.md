@@ -45,6 +45,7 @@ Design decisions:
 | `registry` | Docker Registry + Joxit UI | `registry:3.1.2` / `joxit/docker-registry-ui:2.6.0` | 5001 / 8080 |
 | `redis` | Redis | `redis:8.12.0-alpine` | 6379 |
 | `kafka` | Kafka (single-node KRaft) | `apache/kafka:4.4.0` | 9092 |
+| `rustfs` | RustFS (S3-compatible object store, API + console) | `rustfs/rustfs:1.1.0` | 9000 / 9001 |
 | `kind` | kind cluster (single or multi-node) | `kindest/node:v1.37.0` | 8088 / 8443 (gateway) |
 
 ### In-cluster components (`zqstack k8s <component>`)
@@ -147,7 +148,7 @@ zqstack stack get         # status, frontend/backend endpoints and initial login
 
 Rules:
 
-- Only services the manifest **names** are installed (`gitea` / `registry` / `redis` / `kafka` / `kindCluster` / `k8s.<component>`). An empty value such as `redis: {}` counts as a declaration; anything not named is left alone.
+- Only services the manifest **names** are installed (`gitea` / `registry` / `redis` / `kafka` / `rustfs` / `kindCluster` / `k8s.<component>`). An empty value such as `redis: {}` counts as a declaration; anything not named is left alone.
 - Declaring any `k8s` component implies the local kind cluster. With `--kubeconfig` / `--context` the target is an external cluster and no kind cluster is created.
 - Installed services are skipped, so the command is safe to re-run. One failing service does not stop the rest; failures are summarized and the exit code is non-zero. If kind itself fails, the in-cluster components are skipped.
 - A manifest that declares nothing is an error, so an empty run never passes silently.
@@ -191,7 +192,7 @@ zqstack gitea uninstall --purge  # also deletes the data directory
 ## Command reference
 
 ```text
-zqstack <resource> <verb> [flags]        # gitea | registry | redis | kafka | kind
+zqstack <resource> <verb> [flags]        # gitea | registry | redis | kafka | rustfs | kind
 zqstack k8s <component> <verb> [flags]   # traefik | radar | prometheus | grafana | argocd | kargo | keda
 zqstack stack install                    # install everything the manifest declares
 zqstack stack get [--show-password]      # status and endpoints of everything installed
@@ -272,7 +273,7 @@ After a recreate, the old directories under `~/.zq-stack/kind/pv-data/` stay on 
 
 | Section | Content |
 | --- | --- |
-| `gitea` / `registry` / `redis` / `kafka` | Docker services: image, host ports, `containerName`, `dataDir` |
+| `gitea` / `registry` / `redis` / `kafka` / `rustfs` | Docker services: image, host ports, `containerName`, `dataDir` |
 | `kindCluster` | Cluster name, node image, `nodes` (one entry per node container; decides single vs. multi-node) |
 | `k8s.<component>` | Helm components: `namespace`, `values` (passed through to the chart) |
 

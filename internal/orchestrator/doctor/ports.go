@@ -88,7 +88,7 @@ func (s *Service) extendScopeWithInstalled(m *manifest.Manifest) {
 // cluster, the resources whose ports doctor probes.
 func isScopedResource(name string) bool {
 	switch name {
-	case manifest.SectionGitea, manifest.SectionRegistry, manifest.SectionRedis, manifest.SectionKafka, manifest.SectionKind:
+	case manifest.SectionGitea, manifest.SectionRegistry, manifest.SectionRedis, manifest.SectionKafka, manifest.SectionRustFS, manifest.SectionKind:
 		return true
 	}
 	return false

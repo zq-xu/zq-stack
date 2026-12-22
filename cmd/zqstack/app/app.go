@@ -43,6 +43,7 @@ func NewRootCommandWith(drv Drivers) *cobra.Command {
 		cmd.NewRegistryCommand(w.registry),
 		cmd.NewRedisCommand(w.redis),
 		cmd.NewKafkaCommand(w.kafka),
+		cmd.NewRustFSCommand(w.rustfs),
 		cmd.NewKindCommand(w.kind),
 		cmd.NewK8sCommand(w.component),
 		cmd.NewDoctorCommand(w.doctor),
@@ -63,6 +64,7 @@ func (w wiring) gitea(e cmdkit.Env) cmdkit.Lifecycle         { return w.at(e).gi
 func (w wiring) registry(e cmdkit.Env) cmdkit.Lifecycle      { return w.at(e).registry() }
 func (w wiring) redis(e cmdkit.Env) cmdkit.Lifecycle         { return w.at(e).redis() }
 func (w wiring) kafka(e cmdkit.Env) cmdkit.Lifecycle         { return w.at(e).kafka() }
+func (w wiring) rustfs(e cmdkit.Env) cmdkit.Lifecycle        { return w.at(e).rustfs() }
 func (w wiring) kind(e cmdkit.Env) cmdkit.Lifecycle          { return w.at(e).cluster() }
 func (w wiring) doctor(e cmdkit.Env) cmdkit.Checker          { return w.at(e).doctor() }
 

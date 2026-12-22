@@ -51,6 +51,16 @@ func TestHostPorts(t *testing.T) {
 	}
 }
 
+func TestAPIConfigsUser(t *testing.T) {
+	cfg, _, _ := ContainerSpec{User: "1000:1000"}.apiConfigs()
+	if cfg.User != "1000:1000" {
+		t.Errorf("User = %q, want 1000:1000", cfg.User)
+	}
+	if cfg, _, _ = (ContainerSpec{}).apiConfigs(); cfg.User != "" {
+		t.Errorf("User = %q, want image default", cfg.User)
+	}
+}
+
 func TestAPIConfigs(t *testing.T) {
 	spec := ContainerSpec{
 		Name:    "zqstack-gitea",

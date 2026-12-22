@@ -52,7 +52,7 @@ cmd/zqstack/{cmd,cmdkit}    命令声明与命令底座
         ▼
 internal/orchestrator       stack · doctor：跨服务编排
         ▼
-internal/service            gitea · registry · redis · kafka · kind
+internal/service            gitea · registry · redis · kafka · rustfs · kind
         ▼
 internal/engine             container · component：通用引擎
         ▼
@@ -83,7 +83,7 @@ zqstack k8s <component> <verb> [--flags]
 
 | 类别 | 取值 |
 | --- | --- |
-| resource | `gitea` · `registry` · `redis` · `kafka` · `kind` |
+| resource | `gitea` · `registry` · `redis` · `kafka` · `rustfs` · `kind` |
 | component | `traefik` · `radar` · `prometheus` · `grafana` · `argocd` · `kargo` · `keda` |
 | 顶层命令 | `init` · `stack` · `doctor` · `version` |
 
@@ -116,7 +116,7 @@ cobra RunE ──► Prepare ──► LoadManifest（路径解析 + flag 覆盖
 
 ### 全量命令
 
-`zqstack stack install`、`zqstack stack get`、`zqstack stack update` 与 `zqstack stack uninstall` 不属于任何单个资源，由 `orchestrator/stack` 编排。另有 `zqstack stack start` / `stop`：仅限本地栈，指定外部集群（`--kubeconfig` / `--context`）时直接拒绝；`start` 按清单顺序、`stop` 逆序启停已安装的容器与 kind 节点，不删除任何内容，也不应用新配置（配置变更走 `update`）。每个资源实现 `stack.Unit`（`Name`、`InCluster`、`Installed`、`Ready`、`Install`、`Update`、`Uninstall`、`Get`），`app` 按依赖顺序组装有序清单：registry、gitea、redis、kafka、kind，随后是 `catalog.All()` 的 helm 组件（traefik 在前）：traefik、prometheus、grafana、radar、argocd、kargo、keda。`Installed` 表示以任意状态存在（failed 的 helm release、已停止的容器、容器被手动删除后残留的 state 记录），供 `get` 与 `uninstall` 使用；`Ready` 表示健康（release 为 `deployed`、容器为 `running`），供 `install` 判断是否跳过。指定外部集群（`--kubeconfig` / `--context`）时，四个命令只作用于集群内组件：本地 kind、docker 服务、docker 网络与数据根均不会被触碰。
+`zqstack stack install`、`zqstack stack get`、`zqstack stack update` 与 `zqstack stack uninstall` 不属于任何单个资源，由 `orchestrator/stack` 编排。另有 `zqstack stack start` / `stop`：仅限本地栈，指定外部集群（`--kubeconfig` / `--context`）时直接拒绝；`start` 按清单顺序、`stop` 逆序启停已安装的容器与 kind 节点，不删除任何内容，也不应用新配置（配置变更走 `update`）。每个资源实现 `stack.Unit`（`Name`、`InCluster`、`Installed`、`Ready`、`Install`、`Update`、`Uninstall`、`Get`），`app` 按依赖顺序组装有序清单：registry、gitea、redis、kafka、rustfs、kind，随后是 `catalog.All()` 的 helm 组件（traefik 在前）：traefik、prometheus、grafana、radar、argocd、kargo、keda。`Installed` 表示以任意状态存在（failed 的 helm release、已停止的容器、容器被手动删除后残留的 state 记录），供 `get` 与 `uninstall` 使用；`Ready` 表示健康（release 为 `deployed`、容器为 `running`），供 `install` 判断是否跳过。指定外部集群（`--kubeconfig` / `--context`）时，四个命令只作用于集群内组件：本地 kind、docker 服务、docker 网络与数据根均不会被触碰。
 
 | 命令 | 行为 |
 | --- | --- |
@@ -246,7 +246,7 @@ type Deps struct {
 ├── kind/
 │   ├── kubeconfig              # kind 集群专用 kubeconfig（不污染 ~/.kube/config）
 │   └── pv-data/                # 内置 StorageClass 的 PV 数据
-├── gitea/  registry/  redis/  kafka/   # 各 docker 服务的数据目录
+├── gitea/  registry/  redis/  kafka/  rustfs/   # 各 docker 服务的数据目录
 └── kargo/                      # kargo 生成的管理员凭据（0600）
 ```
 
@@ -258,7 +258,7 @@ kind 的 `pv-data/` 同样默认保留，但集群重建后 provisioner 按新 P
 
 ### 4.5 docker 服务的部署流程
 
-gitea、registry、redis、kafka 的 install / update / uninstall 共用 `internal/engine/container` 中的执行器，服务包只提供 `container.Spec`（容器规格、数据目录、`After` / `AfterUninstall` 钩子等）。
+gitea、registry、redis、kafka、rustfs 的 install / update / uninstall 共用 `internal/engine/container` 中的执行器，服务包只提供 `container.Spec`（容器规格、数据目录、`After` / `AfterUninstall` 钩子等）。
 
 install 的步骤：
 

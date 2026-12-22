@@ -80,6 +80,23 @@ kafka:
   #   memory: 640m               # follows it (half of memory, min 128m); a
   #   cpus: "1"                  # JVM needs headroom, keep memory >= 384m.
 
+# rustfs: local S3-compatible object store (one container). The first
+# install generates a root login (access key + secret) under the data
+# dir; `zqstack rustfs get --show-password` prints it.
+rustfs:
+  image: rustfs/rustfs:1.1.0 # default: rustfs/rustfs:1.1.0
+  port: 9000                 # host port (127.0.0.1) of the S3 API. Default: 9000
+  consolePort: 9001          # host port (127.0.0.1) of the web console. Default: 9001
+  # containerName: zqstack-rustfs # Default: zqstack-rustfs
+  # dataDir: ~/.zq-stack/rustfs   # Default: <dataRoot>/rustfs. Objects live in
+  #                               # <dataDir>/data, the login in
+  #                               # <dataDir>/credentials.json (0600). The
+  #                               # container runs as the host user so the
+  #                               # bind mount is writable without a chown.
+  # resources:                    # Default: memory 256m, cpus 0.5
+  #   memory: 256m
+  #   cpus: "0.5"
+
 # ---- kind cluster ----
 # Declaring kindCluster, or any k8s component below, makes `zqstack
 # stack install` create the local cluster first.

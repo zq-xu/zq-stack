@@ -16,6 +16,7 @@ const (
 	SectionRegistry = "registry"
 	SectionRedis    = "redis"
 	SectionKafka    = "kafka"
+	SectionRustFS   = "rustfs"
 	SectionKind     = "kind"
 )
 
@@ -68,7 +69,7 @@ func (m *Manifest) KindInScope() bool {
 
 // ServicePort is one host TCP port a docker service publishes.
 type ServicePort struct {
-	Section string // owning section: gitea, registry, redis or kafka
+	Section string // owning section: gitea, registry, redis, kafka or rustfs
 	Field   string // manifest path, e.g. gitea.webPort
 	Port    int
 }
@@ -83,6 +84,8 @@ func (m *Manifest) ServicePorts() []ServicePort {
 		{SectionRegistry, "registry.uiPort", m.Registry.UIPort},
 		{SectionRedis, "redis.port", m.Redis.Port},
 		{SectionKafka, "kafka.port", m.Kafka.Port},
+		{SectionRustFS, "rustfs.port", m.RustFS.Port},
+		{SectionRustFS, "rustfs.consolePort", m.RustFS.ConsolePort},
 	}
 }
 
@@ -115,7 +118,7 @@ func readDeclared(data []byte) (map[string]bool, error) {
 		return nil, err
 	}
 	out := map[string]bool{}
-	for _, key := range []string{SectionGitea, SectionRegistry, SectionRedis, SectionKafka} {
+	for _, key := range []string{SectionGitea, SectionRegistry, SectionRedis, SectionKafka, SectionRustFS} {
 		if _, ok := raw[key]; ok {
 			out[key] = true
 		}

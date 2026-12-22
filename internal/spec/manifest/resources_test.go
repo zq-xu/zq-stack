@@ -36,6 +36,7 @@ func TestDefaultsAreMinimalCaps(t *testing.T) {
 		"registryUI": {m.Registry.UIResources, 32 << 20, 100_000_000},
 		"redis":      {m.Redis.Resources, 128 << 20, 250_000_000},
 		"kafka":      {m.Kafka.Resources, 640 << 20, 1_000_000_000},
+		"rustfs":     {m.RustFS.Resources, 256 << 20, 500_000_000},
 	} {
 		if c.res.MemoryBytes() != c.mem || c.res.NanoCPUs() != c.nano {
 			t.Errorf("%s caps = %d bytes / %d nanoCPUs, want %d / %d",

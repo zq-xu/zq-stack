@@ -122,7 +122,7 @@ func assertLifecycle(t *testing.T, group *cobra.Command) {
 
 func TestResourceGroupsHaveLifecycleVerbs(t *testing.T) {
 	root := app.NewRootCommand()
-	for _, name := range []string{"stack", "gitea", "registry", "redis", "kafka", "kind"} {
+	for _, name := range []string{"stack", "gitea", "registry", "redis", "kafka", "rustfs", "kind"} {
 		group := findCmd(root, name)
 		if group == nil {
 			t.Fatalf("missing command %q", name)
@@ -132,7 +132,7 @@ func TestResourceGroupsHaveLifecycleVerbs(t *testing.T) {
 	if findCmd(findCmd(root, "kind"), "update").Flags().Lookup("yes") == nil {
 		t.Error("kind update: missing --yes")
 	}
-	for _, name := range []string{"stack", "gitea"} {
+	for _, name := range []string{"stack", "gitea", "rustfs"} {
 		if findCmd(findCmd(root, name), "get").Flags().Lookup("show-password") == nil {
 			t.Errorf("%s get: missing --show-password", name)
 		}

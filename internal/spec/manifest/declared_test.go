@@ -20,6 +20,18 @@ func TestDeclaredFollowsTheFileNotTheDefaults(t *testing.T) {
 	}
 }
 
+func TestRustFSSectionDeclaredAndPortsListed(t *testing.T) {
+	m := loadYAML(t, "rustfs: {}\n")
+	m.ApplyDefaults()
+	if !m.Declared(SectionRustFS) {
+		t.Error("rustfs: {} must declare the section")
+	}
+	m.RustFS.ConsolePort = m.RustFS.Port
+	if err := m.Validate(); err == nil {
+		t.Error("rustfs api and console on one port must conflict")
+	}
+}
+
 func TestManifestlessRunDeclaresNothing(t *testing.T) {
 	m := &Manifest{}
 	m.ApplyDefaults()

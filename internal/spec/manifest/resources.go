@@ -24,6 +24,7 @@ var (
 	registryUIResources = Resources{Memory: "32m", CPUs: "0.1"}
 	redisResources      = Resources{Memory: "128m", CPUs: "0.25"}
 	kafkaResources      = Resources{Memory: "640m", CPUs: "1"}
+	rustfsResources     = Resources{Memory: "256m", CPUs: "0.5"}
 )
 
 // fillDefaults sets every empty field from the minimal defaults.
@@ -83,6 +84,7 @@ func (m *Manifest) validateResources() []error {
 		{"registry.uiResources", m.Registry.UIResources},
 		{"redis.resources", m.Redis.Resources},
 		{"kafka.resources", m.Kafka.Resources},
+		{"rustfs.resources", m.RustFS.Resources},
 	} {
 		if err := c.res.validate(c.field); err != nil {
 			errs = append(errs, err)

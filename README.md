@@ -45,6 +45,7 @@ zq-stack 是面向个人开发者的本地开发环境编排工具。核心是�
 | `registry` | Docker Registry + Joxit UI | `registry:3.1.2` / `joxit/docker-registry-ui:2.6.0` | 5001 / 8080 |
 | `redis` | Redis | `redis:8.12.0-alpine` | 6379 |
 | `kafka` | Kafka（KRaft 单节点） | `apache/kafka:4.4.0` | 9092 |
+| `rustfs` | RustFS（S3 兼容对象存储，API + 控制台） | `rustfs/rustfs:1.1.0` | 9000 / 9001 |
 | `kind` | kind 集群（单/多节点） | `kindest/node:v1.37.0` | 8088 / 8443（网关） |
 
 ### 集群内组件（`zqstack k8s <component>`）
@@ -149,7 +150,7 @@ zqstack stack get         # 所有已安装服务的状态、前端/后端访问
 
 规则：
 
-- 只安装 manifest 中**写出了**的服务（`gitea` / `registry` / `redis` / `kafka` / `kindCluster` / `k8s.<组件>`）；写成空值 `redis: {}` 也算声明，未写出的服务不动。
+- 只安装 manifest 中**写出了**的服务（`gitea` / `registry` / `redis` / `kafka` / `rustfs` / `kindCluster` / `k8s.<组件>`）；写成空值 `redis: {}` 也算声明，未写出的服务不动。
 - 声明任一 `k8s` 组件会隐含本地 kind 集群；指定 `--kubeconfig` / `--context` 时视为外部集群，不创建 kind。
 - 已安装的服务跳过，因此可重复执行；单个服务失败不中断其余服务，失败汇总后以非零退出码返回。kind 失败时，集群内组件一并跳过。
 - manifest 中没有任何声明时报错，避免空跑。
@@ -193,7 +194,7 @@ zqstack gitea uninstall --purge  # 同时删除数据目录
 ## 命令参考
 
 ```text
-zqstack <resource> <verb> [flags]        # gitea | registry | redis | kafka | kind
+zqstack <resource> <verb> [flags]        # gitea | registry | redis | kafka | rustfs | kind
 zqstack k8s <component> <verb> [flags]   # traefik | radar | prometheus | grafana | argocd | kargo | keda
 zqstack stack install                    # 一键安装 manifest 中声明的全部服务
 zqstack stack get [--show-password]      # 所有已安装服务的状态与访问入口
@@ -274,7 +275,7 @@ grafana: deployed
 
 | 区 | 内容 |
 | --- | --- |
-| `gitea` / `registry` / `redis` / `kafka` | docker 服务：镜像、宿主机端口、`containerName`、`dataDir` |
+| `gitea` / `registry` / `redis` / `kafka` / `rustfs` | docker 服务：镜像、宿主机端口、`containerName`、`dataDir` |
 | `kindCluster` | 集群名、节点镜像、`nodes`（每个条目一个节点容器，决定单/多节点） |
 | `k8s.<component>` | helm 组件：`namespace`、`values`（透传给 chart） |
 

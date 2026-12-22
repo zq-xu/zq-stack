@@ -63,6 +63,10 @@ type ContainerSpec struct {
 	Mounts  []Mount
 	Network string
 	Aliases []string
+	// User runs the container process as this user (uid[:gid]); empty
+	// keeps the image default. Needed for images that run non-root and
+	// write to host bind mounts.
+	User string
 	// MemoryBytes caps the container memory (swap included, so the cap
 	// is hard); NanoCPUs caps its CPU time. Zero lifts the cap.
 	MemoryBytes int64
@@ -225,6 +229,7 @@ func (s ContainerSpec) apiConfigs() (*container.Config, *container.HostConfig, *
 		Image:        s.Image,
 		Env:          s.Env,
 		Cmd:          s.Args,
+		User:         s.User,
 		ExposedPorts: exposed,
 	}
 	host := &container.HostConfig{
