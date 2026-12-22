@@ -1,4 +1,4 @@
-.PHONY: build install dist test lint fmt tidy clean
+.PHONY: build install dist release test lint fmt tidy clean
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null)
@@ -33,6 +33,32 @@ dist:
 		rm -rf dist/$$name; \
 	done
 	cd dist && if command -v sha256sum >/dev/null 2>&1; then sha256sum *.tar.gz; else shasum -a 256 *.tar.gz; fi > checksums.txt
+
+# Create the next semver tag (vX.Y.Z) and push it to origin, which triggers the
+# release workflow. BUMP=patch|minor|major (default patch); set TAG=vX.Y.Z to
+# choose the version explicitly. Requires a clean tree on the current branch.
+BUMP ?= patch
+release:
+	@set -e; \
+	if [ -n "$$(git status --porcelain)" ]; then echo "working tree is not clean"; exit 1; fi; \
+	git fetch --tags origin; \
+	if [ -n "$(TAG)" ]; then next="$(TAG)"; else \
+		last=$$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1); \
+		last=$${last:-v0.0.0}; v=$${last#v}; \
+		major=$${v%%.*}; rest=$${v#*.}; minor=$${rest%%.*}; patch=$${rest#*.}; \
+		case "$(BUMP)" in \
+			major) major=$$((major+1)); minor=0; patch=0;; \
+			minor) minor=$$((minor+1)); patch=0;; \
+			patch) patch=$$((patch+1));; \
+			*) echo "BUMP must be patch, minor or major"; exit 1;; \
+		esac; \
+		next=v$$major.$$minor.$$patch; \
+	fi; \
+	echo "$$next" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "invalid tag: $$next"; exit 1; }; \
+	git push origin HEAD; \
+	git tag -a "$$next" -m "Release $$next"; \
+	git push origin "$$next"; \
+	echo "released $$next"
 
 test:
 	go test -race ./...
