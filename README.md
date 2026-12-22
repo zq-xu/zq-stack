@@ -2,7 +2,7 @@
 
 zq-stack 是面向个人开发者的本地开发环境编排工具。核心是单二进制 CLI `zqstack`：用统一的 `<资源> <动词>` 命令，在本机部署 docker 服务、kind 集群，以及集群内的 helm 组件。
 
-[English](README_EN.md) · [架构设计](docs/zh/architecture.md) · [开发约定](AGENTS.md)
+[架构设计](docs/zh/architecture.md) · [开发约定](AGENTS.md)
 
 ## 目录
 

@@ -1,6 +1,6 @@
 # 新增服务与组件
 
-面向贡献者与 agent，仅中文。目标：按清单直接改，不必全仓探索。
+面向贡献者与 agent。目标：按清单直接改，不必全仓探索。
 
 ## 先做一件事
 
@@ -82,12 +82,12 @@ grep -rIil keda   --exclude-dir=bin --exclude-dir=.git . | sort   # helm 组件�
 
 | 文件 | docker 服务 | helm 组件 |
 | --- | --- | --- |
-| `README.md` / `README_EN.md` | 服务表、声明列表、命令格式、配置表 | 组件表 |
-| `docs/zh/architecture.md` / `docs/en/architecture.md` | 包列表、资源列表、装配顺序、数据目录树、执行器共用说明 | 组件列表与安装顺序 |
+| `README.md` | 服务表、声明列表、命令格式、配置表 | 组件表 |
+| `docs/zh/architecture.md` | 包列表、资源列表、装配顺序、数据目录树、执行器共用说明 | 组件列表与安装顺序 |
 | `docs/zh/project-structure.md` | `service/{...}` 目录树 | 无 |
 | `AGENTS.md` | 项目定位、命令里的 resource 列表、领域服务行、manifest 分区、最小资源默认值 | 项目定位、命令里的 component 列表 |
 
-README、架构文档需中英同步；本文件仅中文。
+文档仅维护中文。
 
 ## 验证
 
