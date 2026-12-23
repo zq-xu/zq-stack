@@ -87,6 +87,7 @@ curl -fsSL https://raw.githubusercontent.com/zq-xu/zq-stack/main/install.sh | sh
 脚本自动识别系统与架构，校验 `checksums.txt` 后安装最新 Release 到 `/usr/local/bin`（无写权限时调用 `sudo`）。  
 指定版本或目录：`curl -fsSL ... | VERSION=v0.1.0 BINDIR=$HOME/.local/bin sh`。  
 也可在 Releases 页面手动下载 `tar.gz` 安装。  
+已安装后用 `zqstack upgrade` 自升级（见[辅助命令](#辅助命令)中的 `upgrade` 说明）。  
 
 发版：推送 `v*` tag 即触发 [release 工作流](.github/workflows/release.yml)（lint + 测试 + 交叉编译 + 创建 Release）；含 `-` 的 tag（如 `v1.0.0-rc.1`）标记为 pre-release。
 
@@ -258,6 +259,7 @@ grafana: deployed
 | `zqstack init` | 创建数据根（默认 `~/.zq-stack`），写入内置示例 `manifest.yaml`；已有 manifest 不覆盖，无需加载 manifest，新机器可直接运行 |
 | `zqstack doctor` | 只读体检：docker 守护进程、kind 与 kubectl、数据根可写性、manifest 将发布的宿主机端口是否空闲。端口被其他进程占用时给出最近的空闲端口建议；被运行中的 zqstack 容器占用视为正常。docker、kind、数据根、端口冲突任一失败则退出码为 1，可用作脚本前置检查 |
 | `zqstack version` | 版本与 commit，同 `--version` |
+| `zqstack upgrade` | 把本机 zqstack 升级到 GitHub 最新 Release（不含 pre-release）：下载当前 OS/架构的归档，按 `checksums.txt` 校验 sha256 后原子替换运行中的二进制，不读 manifest、不碰 docker/kube。`--tag v0.0.5` 指定版本；`--check` 只报告当前与目标版本；`--force` 允许同版本重装、降级及覆盖开发构建（`dev`、`-dirty`、`-N-g<hash>`），这三种情况默认拒绝。二进制所在目录无写权限时给出 `sudo zqstack upgrade` 提示，不自动提权。sha256 与归档同源，只防传输损坏，不提供签名校验；升级后如需让已装服务采用新版默认值，另行执行 `zqstack stack update` |
 
 ### 全局参数
 

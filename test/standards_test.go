@@ -142,6 +142,7 @@ var rankByPrefix = map[string]int{
 	"internal/spec/target":   2,
 	"internal/driver/docker": 3, "internal/driver/helm": 3, "internal/driver/kube": 3,
 	"internal/driver/probe": 3, "internal/driver/persist": 3, "internal/driver/state": 3,
+	"internal/driver/release":   3,
 	"internal/driver/kind":      4, // built on docker socket discovery, so above rank 3
 	"internal/engine/container": 5,
 	"internal/engine/component": 5,

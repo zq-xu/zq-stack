@@ -50,13 +50,13 @@ cmd/zqstack/{main,app}      入口与装配：app 是唯一装配根
         ▼
 cmd/zqstack/{cmd,cmdkit}    命令声明与命令底座
         ▼
-internal/orchestrator       stack · doctor：跨服务编排
+internal/orchestrator       stack · doctor · selfupgrade：跨服务编排与自升级
         ▼
 internal/service            gitea · registry · redis · kafka · rustfs · kind
         ▼
 internal/engine             container · component：通用引擎
         ▼
-internal/driver             docker · helm · kube · kind · probe · persist · state
+internal/driver             docker · helm · kube · kind · probe · persist · state · release
 internal/spec               manifest · catalog · output · target
 assets                      chart tgz 与内置 manifest.yaml
 ```

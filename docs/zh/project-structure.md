@@ -14,10 +14,10 @@ zq-stack/
 │   ├── cmd/                 # 命令声明：扁平文件，与顶层子命令 1:1
 │   └── cmdkit/              # 命令底座：全局 Flag、manifest 加载、生命周期命令
 ├── internal/
-│   ├── orchestrator/{stack,doctor}          # 跨服务编排
+│   ├── orchestrator/{stack,doctor,selfupgrade}  # 跨服务编排与自升级
 │   ├── service/{gitea,registry,redis,kafka,rustfs,kind}  # 单个资源的生命周期
 │   ├── engine/{container,component}         # 通用引擎：docker 容器 / helm 组件
-│   ├── driver/{docker,helm,kube,kind,probe,persist,state}  # 外部系统驱动
+│   ├── driver/{docker,helm,kube,kind,probe,persist,state,release}  # 外部系统驱动
 │   ├── spec/{manifest,catalog,output,target}  # 静态规格与格式
 └── docs/{zh,en}/
 ```
@@ -28,7 +28,7 @@ zq-stack/
 | ---- | ---- | ---- |
 | 1 入口 | `cmd/zqstack`、`cmd/zqstack/app` | `main` 只启动；`app` 是唯一装配根，`Version`/`Commit` 经 ldflags 注入 |
 | 2 命令 | `cmd/zqstack/cmd`、`cmd/zqstack/cmdkit` | `cmd` 只做命令树装配；`cmdkit` 提供 Options/Flag、manifest 加载、`NewLifecycleCommand` |
-| 3 编排 | `internal/orchestrator/*` | `stack` 按有序 `Unit` 一键安装/获取/更新/卸载/启停；`doctor` 环境体检 |
+| 3 编排 | `internal/orchestrator/*` | `stack` 按有序 `Unit` 一键安装/获取/更新/卸载/启停；`doctor` 环境体检；`selfupgrade` 从 GitHub Release 升级 zqstack 自身 |
 | 4 服务 | `internal/service/*` | gitea/registry/redis/kafka/kind，各自暴露 `Install/Update/Get/Uninstall` |
 | 5 引擎 | `internal/engine/{container,component}` | `container` 是 docker 服务共享底座；`component` 是 helm 组件通用生命周期 |
 | 6 驱动 | `internal/driver/*` | docker/helm/kube/kind 等外部系统驱动与本机持久化 |
@@ -45,7 +45,7 @@ zq-stack/
 | 0 | `assets`、`spec/catalog`、`spec/output` |
 | 1 | `spec/manifest` |
 | 2 | `spec/target` |
-| 3 | `driver/{docker,helm,kube,probe,persist,state}` |
+| 3 | `driver/{docker,helm,kube,probe,persist,state,release}` |
 | 4 | `driver/kind`（依赖 docker 的 socket 发现，严格高于 3） |
 | 5 | `engine/{container,component}` |
 | 6 | `service/*` |

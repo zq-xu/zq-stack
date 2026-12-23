@@ -15,20 +15,20 @@ zq-stack 是个人技术基础设施与工具仓库，当前主体是 Go CLI 工
 - 首次使用：`zqstack init` 生成 `<dataRoot>/manifest.yaml`（不覆盖已有）
 - 本地服务与集群：`zqstack <resource> <verb>`（resource = gitea/registry/redis/kafka/rustfs/kind）
 - 集群内组件：`zqstack k8s <component> <verb>`（component = traefik/radar/prometheus/grafana/argocd/kargo/keda）
-- verb = install / get / update / uninstall；另有只读的 `zqstack doctor` 环境体检；全量命令：`zqstack stack install`（一键安装 manifest 中声明的全部服务）、`zqstack stack get`（所有已安装服务的状态 + 前端/后端访问入口）、`zqstack stack update`（按 manifest 收敛全部已安装服务）与 `zqstack stack uninstall [--purge]`（按清单逆序卸载全部已安装服务，不限于已声明的）；另有 `zqstack stack start` / `stop`（启停已安装的容器与 kind 节点，不删除任何内容、不应用新配置），仅限本地栈，指定外部集群（`--kubeconfig`/`--context`）时拒绝
+- verb = install / get / update / uninstall；另有只读的 `zqstack doctor` 环境体检、`zqstack upgrade [--tag] [--check] [--force]` 自升级；全量命令：`zqstack stack install`（一键安装 manifest 中声明的全部服务）、`zqstack stack get`（所有已安装服务的状态 + 前端/后端访问入口）、`zqstack stack update`（按 manifest 收敛全部已安装服务）与 `zqstack stack uninstall [--purge]`（按清单逆序卸载全部已安装服务，不限于已声明的）；另有 `zqstack stack start` / `stop`（启停已安装的容器与 kind 节点，不删除任何内容、不应用新配置），仅限本地栈，指定外部集群（`--kubeconfig`/`--context`）时拒绝
 
 ## 代码结构
 
 依赖方向严格单向（DAG），由 `test/standards_test.go` 的 AST 检查强制守护：
 
-`cmd/zqstack`(main) → `cmd/zqstack/app` → `cmd/zqstack/cmd` → `cmd/zqstack/cmdkit` → `internal/orchestrator/*` → `internal/service/*` → `internal/engine/{container,component}` → `internal/driver/kind` → `internal/driver/{docker,helm,kube,probe,persist,state}` → `internal/spec/target` → `internal/spec/manifest` → `internal/spec/{catalog,output}` + 静态嵌入包 `assets`（chart tgz 与 `manifest.yaml`）；根级 `test/` 放架构守护与命令树测试（序号 12，可引用全部包）及 `test/testkit`；import 只能指向序号严格更小的包（同级禁止互引），详见 [项目结构](docs/zh/project-structure.md)
+`cmd/zqstack`(main) → `cmd/zqstack/app` → `cmd/zqstack/cmd` → `cmd/zqstack/cmdkit` → `internal/orchestrator/*` → `internal/service/*` → `internal/engine/{container,component}` → `internal/driver/kind` → `internal/driver/{docker,helm,kube,probe,persist,state,release}` → `internal/spec/target` → `internal/spec/manifest` → `internal/spec/{catalog,output}` + 静态嵌入包 `assets`（chart tgz 与 `manifest.yaml`）；根级 `test/` 放架构守护与命令树测试（序号 12，可引用全部包）及 `test/testkit`；import 只能指向序号严格更小的包（同级禁止互引），详见 [项目结构](docs/zh/project-structure.md)
 
 | 层 | 路径 | 职责 |
 | ---- | ---- | ---- |
 | 入口与装配 | `cmd/zqstack/main.go`、`cmd/zqstack/app/` | main 仅调用 `app.NewRootCommand()`；app 是唯一装配根：实例化 driver 与 service、注入跨服务回调、向 stack 注入有序 `Unit`；`Version`/`Commit` 经 ldflags 注入 app 包 |
 | 命令声明 | `cmd/zqstack/cmd/*.go` | 扁平文件，与顶层子命令 1:1；只做命令装配，无子目录、无辅助函数、无业务逻辑 |
 | 命令底座 | `cmd/zqstack/cmdkit` | 全局 Options/Flag、manifest 加载、`NewLifecycleCommand`（按需挂 `--show-password`/`--purge`/`--yes`）；cobra/pflag 仅限 `cmd/` 下 |
-| 编排 | `internal/orchestrator/{stack,doctor}` | 跨服务全量命令与环境体检 |
+| 编排 | `internal/orchestrator/{stack,doctor,selfupgrade}` | 跨服务全量命令、环境体检、`zqstack upgrade` 自升级（GitHub Release 下载 + sha256 + 原子替换；开发构建/降级须 `--force`） |
 | 领域服务 | `internal/service/{gitea,registry,redis,kafka,rustfs,kind}` | 单资源生命周期，严禁引入 cobra/cmdkit；同级包禁止互引，跨服务联动由 app 回调注入 |
 | 引擎 | `internal/engine/{container,component}` | `container` 是 docker 服务共享底座，`component` 是 helm 组件通用生命周期 |
 | 驱动 | `internal/driver/{docker,helm,kube,kind,probe,persist,state}` | 外部系统驱动与本机持久化；`driver/kind` 序号高于 docker，可引用它 |

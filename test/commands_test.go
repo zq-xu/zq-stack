@@ -171,3 +171,15 @@ func TestInitHelpPointsToStackInstall(t *testing.T) {
 		t.Errorf("init help must mention `zqstack stack install`: %+v", init)
 	}
 }
+
+func TestUpgradeCommandFlags(t *testing.T) {
+	c := findCmd(app.NewRootCommand(), "upgrade")
+	if c == nil || !c.Runnable() {
+		t.Fatal("missing runnable command upgrade")
+	}
+	for _, name := range []string{"tag", "check", "force"} {
+		if c.Flags().Lookup(name) == nil {
+			t.Errorf("upgrade lacks --%s", name)
+		}
+	}
+}

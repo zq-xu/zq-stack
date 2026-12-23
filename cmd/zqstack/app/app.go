@@ -1,9 +1,14 @@
 package app
 
 import (
+	"io"
+	"runtime"
+
 	"github.com/spf13/cobra"
 	"github.com/zq-xu/zq-stack/cmd/zqstack/cmd"
 	"github.com/zq-xu/zq-stack/cmd/zqstack/cmdkit"
+	"github.com/zq-xu/zq-stack/internal/driver/release"
+	"github.com/zq-xu/zq-stack/internal/orchestrator/selfupgrade"
 	"github.com/zq-xu/zq-stack/internal/spec/catalog"
 )
 
@@ -48,6 +53,7 @@ func NewRootCommandWith(drv Drivers) *cobra.Command {
 		cmd.NewK8sCommand(w.component),
 		cmd.NewDoctorCommand(w.doctor),
 		cmd.NewVersionCommand(),
+		cmd.NewUpgradeCommand(w.upgrader),
 	)
 	return root
 }
@@ -67,6 +73,17 @@ func (w wiring) kafka(e cmdkit.Env) cmdkit.Lifecycle         { return w.at(e).ka
 func (w wiring) rustfs(e cmdkit.Env) cmdkit.Lifecycle        { return w.at(e).rustfs() }
 func (w wiring) kind(e cmdkit.Env) cmdkit.Lifecycle          { return w.at(e).cluster() }
 func (w wiring) doctor(e cmdkit.Env) cmdkit.Checker          { return w.at(e).doctor() }
+
+func (w wiring) upgrader(out io.Writer) cmd.Upgrader {
+	return selfupgrade.New(selfupgrade.Deps{
+		Fetcher:   release.New(release.DefaultBaseURL, release.DefaultRepo, nil),
+		Installer: selfupgrade.ExecutableInstaller{},
+		Current:   Version,
+		OS:        runtime.GOOS,
+		Arch:      runtime.GOARCH,
+		Out:       out,
+	})
+}
 
 func (w wiring) component(spec catalog.Spec) cmdkit.LifecycleFactory {
 	return func(e cmdkit.Env) cmdkit.Lifecycle { return w.at(e).component(spec) }
